@@ -2,3 +2,5 @@ fastapi==0.162.0
 uvicorn[standard]==0.54.0
 tzdata==2026.6
 httpx==0.28.1
+# File uploads (recorded answers to speaking questions).
+python-multipart==0.0.34

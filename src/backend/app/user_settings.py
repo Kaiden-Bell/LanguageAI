@@ -19,6 +19,9 @@ class Settings(BaseModel):
     warmup_items: int = Field(rules.WARMUP_ITEMS, ge=3, le=10)
     # Off: quizzes, warm-ups and boss battles ask no listening questions, on any device.
     listening: bool = True
+    # On: mixed quizzes may ask the learner to read a sentence aloud, and the Speaking quiz is offered.
+    # Needs a microphone and the speech service, so it starts off.
+    speaking: bool = False
     # 'system' follows the device's reduced-motion setting; 'reduce' always turns motion off.
     motion: Literal["system", "reduce"] = "system"
     # One of themes.THEMES, unlocked by rank. Checked against the held rank when saved and when read.
@@ -31,6 +34,7 @@ class SettingsPatch(BaseModel):
     quiz_items: int | None = Field(None, ge=3, le=10)
     warmup_items: int | None = Field(None, ge=3, le=10)
     listening: bool | None = None
+    speaking: bool | None = None
     motion: Literal["system", "reduce"] | None = None
     theme: str | None = Field(None, max_length=40)
 

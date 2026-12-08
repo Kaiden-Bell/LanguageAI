@@ -13,6 +13,7 @@ services:
       LANGUAGEAI_LANGUAGETOOL_URL: ${LANGUAGEAI_LANGUAGETOOL_URL:-http://languagetool:8010}
       LANGUAGEAI_OLLAMA_URL: ${LANGUAGEAI_OLLAMA_URL:-http://ollama:11434}
       LANGUAGEAI_MODEL: ${LANGUAGEAI_MODEL:-qwen2.5:7b}
+      LANGUAGEAI_SPEECH_URL: ${LANGUAGEAI_SPEECH_URL:-http://speech:8020}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -24,6 +25,9 @@ services:
         condition: service_started
         required: false
       ollama:
+        condition: service_started
+        required: false
+      speech:
         condition: service_started
         required: false
 
@@ -44,6 +48,19 @@ services:
     profiles: ["ollama"]
     volumes:
       - ollama-models:/root/.ollama
+    restart: unless-stopped
+
+  # Speaking practice, behind a profile: `docker compose --profile speech up`. CPU only.
+  # faster-whisper (what was said), Silero VAD (timing) and pronunciada (each sound). The models are
+  # baked into the image (about 3 GB in all), so it runs offline. Internal network only: no ports
+  # are published and it has no authentication. Recordings are analysed in memory, never stored.
+  speech:
+    build: ./src/speech
+    profiles: ["speech"]
+    environment:
+      SPEECH_THREADS: ${SPEECH_THREADS:-4}
+    cpus: ${SPEECH_CPUS:-4}
+    mem_limit: 3g
     restart: unless-stopped
 
 volumes:

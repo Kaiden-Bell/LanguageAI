@@ -33,8 +33,8 @@ OPTIONS = 4
 @dataclass
 class Item:
     item_type: str
-    modality: str  # READING / WRITING / LISTENING
-    skill: str  # VOCABULARY / GRAMMAR / COMPREHENSION / LISTENING / WRITING
+    modality: str  # READING / WRITING / LISTENING / SPEAKING
+    skill: str  # VOCABULARY / GRAMMAR / COMPREHENSION / LISTENING / WRITING / SPEAKING
     prompt: str
     payload: dict  # what the client needs to render the question; never the answer
     answer: dict  # server only: {"check", "accept", "display", "explain"}
@@ -352,6 +352,34 @@ def dictation(e: EntryCtx, pool: Pool, rng: random.Random) -> Item | None:
                  "explain": f"It means {_q(x.en)}." if x.en else None}, e)
 
 
+# ---------------------------------------------------------------- speaking (the speech service scores it)
+
+
+def _targets(e: EntryCtx, sentence: str) -> list[str]:
+    """The sentence's words, as normalized tokens, that belong to the entry: the forms of a word, or
+    every word of a phrase. Their pronunciation decides the outcome for the entry's concept."""
+    words = tokens(sentence)
+    if e.kind == "PHRASE":
+        phrase = tokens(e.headword)
+        return phrase if f" {' '.join(phrase)} " in f" {' '.join(words)} " else []
+    forms = {f.casefold() for f in e.all_forms()}
+    return list(dict.fromkeys(w for w in words if w in forms))
+
+
+def read_aloud(e: EntryCtx, pool: Pool, rng: random.Random) -> Item | None:
+    """Read a real example sentence aloud. The text is known, so every sound can be checked."""
+    if e.is_function_word:
+        return None
+    usable = [(x, t) for x in e.examples if 3 <= len(tokens(x.es)) <= 10 and (t := _targets(e, x.es))]
+    if not usable:
+        return None
+    x, targets = rng.choice(usable)
+    return Item("READ_ALOUD", "SPEAKING", "SPEAKING", "Read this sentence aloud.",
+                {"input": "audio", "text": x.es, "tts": x.es, "max_seconds": 15},
+                {"check": "speech", "accept": [x.es], "display": x.es, "targets": targets,
+                 "explain": f"It means {_q(x.en)}." if x.en else None}, e)
+
+
 # ---------------------------------------------------------------- free writing (the model grades it)
 
 
@@ -379,8 +407,12 @@ BUILDERS = {
     "LISTEN_PICK": listen_pick,
     "DICTATION": dictation,
     "WRITE": write,
+    "READ_ALOUD": read_aloud,
 }
 MODALITY = {"MEANING_MC": "READING", "REVERSE_MC": "READING", "FORM_ID": "READING", "CONJUGATE": "WRITING",
             "CLOZE": "WRITING", "SCRAMBLE": "WRITING", "SENTENCE_MEANING": "READING", "TRANSLATION_TF": "READING",
-            "LISTEN_PICK": "LISTENING", "DICTATION": "LISTENING", "WRITE": "WRITING"}
+            "LISTEN_PICK": "LISTENING", "DICTATION": "LISTENING", "WRITE": "WRITING",
+            "READ_ALOUD": "SPEAKING"}
 LISTENING_TYPES = {"LISTEN_PICK", "DICTATION"}
+# Need a microphone and the speech service: only when the learner turned speaking on and it is up.
+SPEAKING_TYPES = {"READ_ALOUD"}

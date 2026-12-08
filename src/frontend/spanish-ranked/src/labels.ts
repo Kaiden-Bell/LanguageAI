@@ -8,4 +8,5 @@ export const SKILL_LABEL: Record<string, string> = {
   COMPREHENSION: 'Reading',
   LISTENING: 'Listening',
   WRITING: 'Writing',
+  SPEAKING: 'Speaking',
 }

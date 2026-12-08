@@ -314,9 +314,33 @@ ALTER TABLE assessments ADD COLUMN unit_id TEXT;
 CREATE INDEX idx_study_sessions_unit ON study_sessions (user_id, unit_id);
 """
 
+# Speaking (src/speech): one row per analysed recording, so pronunciation can be tracked sound by sound
+# over time. The audio itself is never stored, only what was measured from it.
+SCHEMA_V11 = f"""
+CREATE TABLE speech_attempts (
+    id INTEGER PRIMARY KEY,
+    assessment_item_id INTEGER NOT NULL REFERENCES assessment_items(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    transcript TEXT NOT NULL,
+    pron_score REAL,
+    accuracy REAL,
+    duration_ms INTEGER,
+    speech_ms INTEGER,
+    onset_ms INTEGER,
+    pause_count INTEGER,
+    longest_pause_ms INTEGER,
+    words_per_min REAL,
+    words_json TEXT NOT NULL DEFAULT '[]',
+    phones_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL {_TS_DEFAULT}
+);
+CREATE INDEX idx_speech_attempts_user ON speech_attempts (user_id, created_at);
+CREATE INDEX idx_speech_attempts_item ON speech_attempts (assessment_item_id);
+"""
+
 # Append new migrations; never edit one that has shipped. user_version is the count applied.
 MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
-              SCHEMA_V10]
+              SCHEMA_V10, SCHEMA_V11]
 
 
 def utc_timestamp(moment: datetime | None = None) -> str:

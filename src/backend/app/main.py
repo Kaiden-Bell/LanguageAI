@@ -9,6 +9,7 @@ from . import __version__, db, progression
 from .assessment.worker import Grader
 from .clients.grammar import GrammarChecker, LanguageToolClient
 from .clients.model import LanguageModel, OllamaClient
+from .clients.speech import SpeechClient, SpeechService
 from .config import Settings
 from .lexicon import bank
 from .lexicon.enrich import Enricher, reset_offline
@@ -33,9 +34,10 @@ def create_app(
     model: LanguageModel | None = None,
     grammar: GrammarChecker | None = None,
     sources: LexiconSources | None = None,
+    speech: SpeechService | None = None,
     enrich_inline: bool = False,
 ) -> FastAPI:
-    """``model``, ``grammar`` and ``sources`` default to the configured HTTP clients; tests pass fakes.
+    """``model``, ``grammar``, ``sources`` and ``speech`` default to the configured HTTP clients; tests pass fakes.
     ``enrich_inline`` runs word lookups synchronously instead of on the background worker."""
     settings = settings or Settings.from_env()
 
@@ -68,6 +70,7 @@ def create_app(
     app.state.settings = settings
     app.state.model = model or OllamaClient(settings.ollama_url, settings.model_name, settings.model_timeout)
     app.state.grammar = grammar or LanguageToolClient(settings.languagetool_url, settings.languagetool_timeout)
+    app.state.speech = speech or SpeechClient(settings.speech_url, settings.speech_timeout)
     app.state.verbs = VerbData(settings.verb_data_path)
     app.state.sources = sources or LexiconSources(
         settings.online_lookups, settings.lookup_timeout, contact=settings.lookup_contact

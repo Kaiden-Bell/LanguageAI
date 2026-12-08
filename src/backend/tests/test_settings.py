@@ -15,7 +15,8 @@ LISTENING = {"LISTEN_PICK", "DICTATION"}
 
 def test_defaults_and_validation(api):
     s = api.get("/api/settings").json()
-    assert s == {"quiz_items": rules.QUIZ_ITEMS, "warmup_items": rules.WARMUP_ITEMS, "listening": True, "motion": "system",
+    assert s == {"quiz_items": rules.QUIZ_ITEMS, "warmup_items": rules.WARMUP_ITEMS, "listening": True, "speaking": False,
+                 "motion": "system",
                  "theme": "alhambra"}
     assert api.patch("/api/settings", json={"quiz_items": 2}).status_code == 422
     assert api.patch("/api/settings", json={"quiz_items": 11}).status_code == 422

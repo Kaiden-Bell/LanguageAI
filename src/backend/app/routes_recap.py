@@ -90,10 +90,11 @@ def recap(conn: sqlite3.Connection, user_id: int, now: datetime, tz) -> dict:
         " FROM assessments a WHERE user_id = ? AND status = 'GRADED' ORDER BY id DESC LIMIT 1", (user_id,)).fetchone()
     last_quiz = None
     if last:
-        correct = sum(
-            1 for r in conn.execute("SELECT feedback_json FROM assessment_items WHERE assessment_id = ?", (last["id"],))
-            if r["feedback_json"] and all(e["outcome"] == "HIT" for e in json.loads(r["feedback_json"])["evidence"])
-        )
+        correct = 0
+        for r in conn.execute("SELECT feedback_json FROM assessment_items WHERE assessment_id = ?", (last["id"],)):
+            evidence = json.loads(r["feedback_json"])["evidence"] if r["feedback_json"] else []
+            # Empty for a skipped speaking question: not correct.
+            correct += bool(evidence) and all(e["outcome"] == "HIT" for e in evidence)
         last_quiz = {"id": last["id"], "kind": last["kind"], "graded_at": last["graded_at"],
                      "correct": correct, "total": last["total"]}
     streak = progression.progress(conn, user_id, now, tz)["streak"]

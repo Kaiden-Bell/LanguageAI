@@ -2,15 +2,18 @@ import json
 import sqlite3
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 
 from . import db, progression, user_settings
 from .assessment import grade as grading
 from .assessment import worker
 from .assessment.progress import quiz_progress
-from .deps import CurrentUser, get_db, get_grammar, get_model, ready_user
+from .clients.speech import BadRecording, SpeechUnavailable
+from .deps import CurrentUser, get_db, get_grammar, get_model, get_speech, ready_user
 from .practice import answer as answering
-from .practice.compose import NeedsModel, NotEnoughMaterial, compose
+from .practice import speaking
+from .practice.compose import NeedsModel, NeedsSpeech, NotEnoughMaterial, compose
+from .practice.templates import SPEAKING_TYPES
 from .schemas import (
     AnswerIn,
     AssessmentItemOut,
@@ -24,6 +27,8 @@ from .schemas import (
 )
 
 _WORST = ("MISS", "PARTIAL", "HIT")
+# A few seconds of opus or AAC from the browser is far smaller; this only stops abuse.
+MAX_AUDIO_BYTES = 2 * 1024 * 1024
 
 router = APIRouter(prefix="/api/assessments", tags=["assessments"])
 
@@ -61,6 +66,8 @@ def _load(conn: sqlite3.Connection, user_id: int, assessment_id: int, *, with_pr
                 entry_id=r["bank_entry_id"],
                 answer=feedback.get("answer") if feedback else None,
                 outcome=next((o for o in _WORST if o in outcomes), None),
+                speech=feedback.get("speech") if feedback else None,
+                skipped=bool(feedback and feedback.get("skipped")),
             )
         )
     graded = row["status"] == "GRADED"
@@ -91,9 +98,10 @@ def create_assessment(
     user: CurrentUser = Depends(ready_user),
     conn=Depends(get_db),
     model=Depends(get_model),
+    speech=Depends(get_speech),
 ):
     """Built from the word bank by code, instantly. The model is only asked whether it is up, to decide
-    whether a free-sentence question can be included."""
+    whether a free-sentence question can be included; the speech service likewise for speaking ones."""
     body = body or CreateAssessmentIn()
     prefs = user_settings.load(conn, user.id)
     try:
@@ -101,10 +109,11 @@ def create_assessment(
             conn, request.app.state.verbs, user.id, focus=body.focus, listening=body.listening and prefs.listening,
             model_ok=model.status() == "ok", n=None if body.focus == "SENTENCES" else prefs.quiz_items,
             period_days=body.period_days,
+            speaking=body.speaking and prefs.speaking and speech.status() == "ok",
         )
     except NotEnoughMaterial as exc:
         raise HTTPException(409, str(exc))
-    except NeedsModel as exc:
+    except (NeedsModel, NeedsSpeech) as exc:
         raise HTTPException(503, str(exc))
     return _load(conn, user.id, assessment_id)
 
@@ -236,6 +245,82 @@ def answer_one(
     try:
         complete = answering.answer_item(
             conn, user.id, assessment_id, body.item_id, body.text, datetime.now(timezone.utc), grading.fingerprint
+        )
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    except answering.Closed as exc:
+        raise HTTPException(409, str(exc))
+    except answering.NeedsRecording as exc:
+        raise HTTPException(422, str(exc))
+    if complete:
+        return _grade(request, conn, user, assessment_id, model, grammar)
+    return _load(conn, user.id, assessment_id)
+
+
+@router.post("/{assessment_id}/items/{item_id}/audio", response_model=AssessmentOut)
+def answer_recording(
+    assessment_id: int,
+    item_id: int,
+    request: Request,
+    audio: UploadFile = File(...),
+    user: CurrentUser = Depends(ready_user),
+    conn=Depends(get_db),
+    model=Depends(get_model),
+    grammar=Depends(get_grammar),
+    speech=Depends(get_speech),
+):
+    """Answer a speaking question with a recording. The speech service analyses it (a few seconds on
+    CPU) and the answer comes back scored. A recording that can't be scored (silence, too quiet,
+    service down) is not an answer: the question stays open for another try."""
+    try:
+        item = answering.open_item(conn, user.id, assessment_id, item_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    except answering.Closed as exc:
+        raise HTTPException(409, str(exc))
+    if item["item_type"] not in SPEAKING_TYPES:
+        raise HTTPException(422, "That question is answered by typing.")
+    data = audio.file.read(MAX_AUDIO_BYTES + 1)
+    if len(data) > MAX_AUDIO_BYTES:
+        raise HTTPException(413, "The recording is too large. Keep it under 15 seconds.")
+    if not data:
+        raise HTTPException(422, speaking.NO_SPEECH)
+    try:
+        analysis = speech.analyze(data, audio.content_type or "", json.loads(item["answer_json"])["display"])
+    except SpeechUnavailable as exc:
+        raise HTTPException(503, str(exc))
+    except BadRecording as exc:
+        raise HTTPException(422, str(exc))
+    reason = speaking.retry_reason(analysis)
+    if reason:
+        raise HTTPException(422, reason)
+    try:
+        complete = answering.answer_audio(
+            conn, user.id, assessment_id, item_id, analysis, datetime.now(timezone.utc), grading.fingerprint
+        )
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    except answering.Closed as exc:
+        raise HTTPException(409, str(exc))
+    if complete:
+        return _grade(request, conn, user, assessment_id, model, grammar)
+    return _load(conn, user.id, assessment_id)
+
+
+@router.post("/{assessment_id}/items/{item_id}/skip", response_model=AssessmentOut)
+def skip_speaking(
+    assessment_id: int,
+    item_id: int,
+    request: Request,
+    user: CurrentUser = Depends(ready_user),
+    conn=Depends(get_db),
+    model=Depends(get_model),
+    grammar=Depends(get_grammar),
+):
+    """Skip a speaking question (no microphone right now). Not scored either way."""
+    try:
+        complete = answering.skip_speaking(
+            conn, user.id, assessment_id, item_id, datetime.now(timezone.utc), grading.fingerprint
         )
     except LookupError as exc:
         raise HTTPException(404, str(exc))

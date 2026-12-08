@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Request
 
 from . import db
-from .deps import CurrentUser, get_grammar, get_model, ready_user
+from .deps import CurrentUser, get_grammar, get_model, get_speech, ready_user
 from .schemas import SystemStatus
 
 router = APIRouter(prefix="/api/system", tags=["system"])
@@ -20,6 +20,7 @@ def system_status(
     user: CurrentUser = Depends(ready_user),
     model=Depends(get_model),
     grammar=Depends(get_grammar),
+    speech=Depends(get_speech),
 ):
     """Health of each dependency, cached briefly so a dashboard poll never hammers the sidecars."""
     cached = getattr(request.app.state, "status_cache", None)
@@ -35,6 +36,7 @@ def system_status(
         database=database,
         languagetool=grammar.status(),
         model=model.status(),
+        speech=speech.status(),
         checked_at=db.utc_timestamp(datetime.now(timezone.utc)),
     )
     request.app.state.status_cache = (time.monotonic(), payload)

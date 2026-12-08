@@ -15,7 +15,7 @@ from .. import db, rules
 from ..lexicon.verbs import VerbData
 from .context import EntryCtx, load_entries
 from .select import pick
-from .templates import BUILDERS, LISTENING_TYPES, MODALITY, Item, Pool
+from .templates import BUILDERS, LISTENING_TYPES, MODALITY, SPEAKING_TYPES, Item, Pool
 
 FOCUS_TYPES: dict[str, set[str]] = {
     "MIXED": set(BUILDERS),
@@ -25,6 +25,7 @@ FOCUS_TYPES: dict[str, set[str]] = {
     "WRITING": {"CONJUGATE", "CLOZE", "SCRAMBLE", "WRITE"},
     "VOCABULARY": {"MEANING_MC", "REVERSE_MC", "CLOZE"},
     "GRAMMAR": {"FORM_ID", "CONJUGATE", "CLOZE", "SCRAMBLE"},
+    "SPEAKING": set(SPEAKING_TYPES),
 }
 MIN_ITEMS = 3
 
@@ -35,6 +36,10 @@ class NotEnoughMaterial(Exception):
 
 class NeedsModel(Exception):
     """Sentence practice was asked for while the model is down."""
+
+
+class NeedsSpeech(Exception):
+    """Speaking practice was asked for while speaking is off or the speech service is down."""
 
 
 def _candidate_passes(entries: list[EntryCtx], now: datetime, n: int, rng: random.Random,
@@ -62,12 +67,16 @@ def _candidate_passes(entries: list[EntryCtx], now: datetime, n: int, rng: rando
 
 def choose_items(entries, *, n: int, focus: str, listening: bool, allow_write: bool, now: datetime,
                  rng: random.Random, only: set[str] | None = None, per_entry: int = 1,
-                 period_days: int | None = None) -> list[Item]:
+                 speaking: bool = False, period_days: int | None = None) -> list[Item]:
     """per_entry > 1 lets an entry come back as a different question type in the same quiz. Guided
-    units use it: new material needs several retrievals per session, review needs only one."""
+    units use it: new material needs several retrievals per session, review needs only one.
+    speaking: questions answered by recording. Off unless the caller knows the learner turned it on
+    and the speech service is up."""
     allowed = set(only) if only else set(FOCUS_TYPES[focus])
     if not listening:
         allowed -= LISTENING_TYPES
+    if not speaking:
+        allowed -= SPEAKING_TYPES
     if not allow_write:
         allowed.discard("WRITE")
     if not allowed:
@@ -135,16 +144,19 @@ def save(conn: sqlite3.Connection, user_id: int, items: list[Item], *, kind: str
 
 def compose(conn: sqlite3.Connection, verbs: VerbData, user_id: int, *, kind: str = "QUICK", focus: str = "MIXED",
             listening: bool = True, model_ok: bool = True, n: int | None = None,
-            rng: random.Random | None = None, now: datetime | None = None,
+            rng: random.Random | None = None, now: datetime | None = None, speaking: bool = False,
             period_days: int | None = None) -> int:
     rng = rng or random.Random()
     now = now or datetime.now(timezone.utc)
     if focus == "SENTENCES" and not model_ok:
         raise NeedsModel("Sentence practice needs the local model, which is unavailable right now.")
+    if focus == "SPEAKING" and not speaking:
+        raise NeedsSpeech("Speaking practice needs speaking turned on in Settings and the speech service running.")
     n = n or (rules.SENTENCE_QUIZ_ITEMS if focus == "SENTENCES" else rules.QUIZ_ITEMS)
     entries = load_entries(conn, verbs, user_id)
     items = choose_items(entries, n=n, focus=focus, listening=listening,
-                         allow_write=model_ok and kind == "QUICK", now=now, rng=rng, period_days=period_days)
+                         allow_write=model_ok and kind == "QUICK", now=now, rng=rng, speaking=speaking,
+                         period_days=period_days)
     if len(items) < min(MIN_ITEMS, n):
         if not entries:
             raise NotEnoughMaterial("Log a study session first: quizzes are built from the words you have studied.")

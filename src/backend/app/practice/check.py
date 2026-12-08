@@ -48,12 +48,26 @@ def _lcs(a: list[str], b: list[str]) -> int:
     return prev[-1]
 
 
-def dictation(answer: str, expected: str) -> tuple[str, str | None]:
-    """Word-level match. Accents are forgiven in dictation (you can't hear a missing tilde on 'tu')."""
+def word_overlap(answer: str, expected: str) -> float:
+    """Share of words in common, in order, ignoring accents: 1.0 is the same sentence. Divided by the
+    longer of the two, so extra words cost as much as missing ones."""
     want, got = plain(expected).split(), plain(answer).split()
     if not want:
+        return 0.0
+    return _lcs(want, got) / max(len(want), len(got))
+
+
+def missing_words(answer: str, expected: str) -> list[str]:
+    """Expected words (as written) that are not in the answer, ignoring accents and case."""
+    got = set(plain(answer).split())
+    return [w for w in normalize(expected).split() if plain(w) not in got]
+
+
+def dictation(answer: str, expected: str) -> tuple[str, str | None]:
+    """Word-level match. Accents are forgiven in dictation (you can't hear a missing tilde on 'tu')."""
+    if not plain(expected).split():
         return "MISS", None
-    score = _lcs(want, got) / max(len(want), len(got))
+    score = word_overlap(answer, expected)
     if score >= 0.999:
         return ("HIT", None) if normalize(answer) == normalize(expected) else ("HIT", "accents")
     if score >= 0.6:

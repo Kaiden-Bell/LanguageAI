@@ -24,6 +24,7 @@ from ..clients.grammar import GrammarChecker
 from ..clients.model import LanguageModel, ModelUnavailable
 from ..practice.answer import evaluate
 from ..practice.select import schedule
+from ..practice.templates import SPEAKING_TYPES
 from ..schemas import normalize_token
 from . import concept_guidance, scrub
 
@@ -72,10 +73,12 @@ def fingerprint(pairs: list[tuple[str, str]]) -> str:
 def save_answers(conn: sqlite3.Connection, user_id: int, assessment_id: int, answers: dict[int, str], now: datetime) -> None:
     """GENERATED -> SUBMITTED, saving every answer in one transaction. Raises WrongState on a repeat."""
     items = conn.execute(
-        "SELECT id, prompt FROM assessment_items WHERE assessment_id = ? ORDER BY id", (assessment_id,)
+        "SELECT id, prompt, item_type FROM assessment_items WHERE assessment_id = ? ORDER BY id", (assessment_id,)
     ).fetchall()
     if set(answers) != {i["id"] for i in items}:
         raise ValueError("Answer every question exactly once.")
+    if any(i["item_type"] in SPEAKING_TYPES for i in items):
+        raise ValueError("This quiz has speaking questions: answer them one at a time.")
     prints = fingerprint([(i["prompt"], answers[i["id"]]) for i in items])
     with conn:
         # The status guard makes a double submit a no-op instead of overwriting the first answers.
@@ -277,6 +280,8 @@ def _finalize(conn: sqlite3.Connection, user_id: int, assessment_id: int, tz: Zo
                     " outcome, assistance_level) VALUES (?, ?, ?, 'ASSESSMENT', ?, 'UNKNOWN')",
                     (ids[record["concept_token"]], item["id"], item["modality"], record["outcome"]),
                 )
+            if not evidence:
+                continue  # a skipped speaking question: not correct, and the word's schedule stays put
             correct += all(r["outcome"] == "HIT" for r in evidence)
             if item["bank_entry_id"]:
                 worst = next((o for o in ("MISS", "PARTIAL") if any(r["outcome"] == o for r in evidence)), "HIT")
