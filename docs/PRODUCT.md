@@ -30,6 +30,7 @@ Learning is tracked from whatever the learner already studies. An optional guide
 - Study log captures duration, activity type, context, 3-5 target words/phrases, and 2-3 learner-written sentences.
 - Assessments are short, text-only, and generated only from the learner's own saved study history. With no history, offer a study session instead.
 - Rank is an XP-based activity rank, not a certified proficiency claim. Ladder: Pre-Learner I, II, III, then Learner I, II, III. Thresholds are provisional (see `src/backend/app/rules.py`).
+- The Dashboard links to personal analytics. Daily and monthly trends use local XP awards and logged session durations. Rank history uses recorded promotions. The app never tracks time spent browsing.
 - Streaks are earned by completed study sessions or submitted assessments, never by opening the app. Missed days end the streak but never remove XP.
 - Reading, Writing, Listening and Speaking are independent skills. Level 1 only evaluates written modalities. Skills not yet assessed must say "Not yet assessed", and no CEFR level is invented.
 - Level 2 (docs/ROADMAP.md) added a word bank, code-built quizzes with listening through the browser's voice, a daily recap and warm-up, a real skill profile, and boss battles that gate rank-ups. Still excluded: placement tests, speaking assessment, PDF ingestion, Anki export, multi-user accounts and cloud hosting.
