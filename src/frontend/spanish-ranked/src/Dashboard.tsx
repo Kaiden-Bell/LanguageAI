@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { api, ApiError, type Progress, type Recap, type Skills, type SkillScore, type StudySession, type SystemStatus } from './api'
+import RankProgress from './RankProgress'
 
 type Props = {
   name: string
@@ -7,6 +8,7 @@ type Props = {
   onStart: () => void
   onQuiz: () => void
   onHistory: () => void
+  onAnalytics: () => void
   onWarmup: () => void
   onBoss: () => void
   onOpenWord: (id: number) => void
@@ -101,11 +103,7 @@ function RecapCard({ recap, onWarmup, onOpenWord, onDismiss }: {
   )
 }
 
-function time(iso: string) {
-  return new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
-}
-
-export default function Dashboard({ name, notice, onStart, onQuiz, onHistory, onWarmup, onBoss, onOpenWord }: Props) {
+export default function Dashboard({ name, notice, onStart, onQuiz, onHistory, onAnalytics, onWarmup, onBoss, onOpenWord }: Props) {
   const [progress, setProgress] = useState<Progress | null>(null)
   const [system, setSystem] = useState<SystemStatus | null>(null)
   const [recent, setRecent] = useState<StudySession[]>([])
@@ -158,6 +156,7 @@ export default function Dashboard({ name, notice, onStart, onQuiz, onHistory, on
         <button className={warmupFirst ? 'btn' : 'btn primary'} onClick={onStart}>Start Study Session</button>
         <button className="btn" onClick={onQuiz}>Quiz</button>
         {total > 0 && <button className="btn ghost" onClick={onHistory}>View history</button>}
+        <button className="btn ghost" onClick={onAnalytics}>View analytics</button>
       </div>
     </header>
   )
@@ -177,11 +176,7 @@ export default function Dashboard({ name, notice, onStart, onQuiz, onHistory, on
       </>
     )
 
-  const { rank, next_rank: next, streak, today, boss } = progress
-  const span = next ? next.min_xp - rank.min_xp : 1
-  // Can be below the rank's threshold after a deleted session took its XP back; the rank itself stays.
-  const into = Math.max(0, progress.total_xp - rank.min_xp)
-  const ratio = next ? Math.min(1, Math.max(0, into / span)) : 1
+  const { rank, streak, today } = progress
   const streakHead =
     streak.current === 0 ? 'No streak yet' : `${streak.current} ${streak.current === 1 ? 'day' : 'days'} running`
   const streakNote =
@@ -213,34 +208,7 @@ export default function Dashboard({ name, notice, onStart, onQuiz, onHistory, on
         <section className="card rank-card" aria-labelledby="rk">
           <h2 id="rk">{rank.name}</h2>
           <p className="cap">Current rank</p>
-          <span
-            className="bar"
-            role="progressbar"
-            aria-label={next ? `Progress to ${next.name}` : 'Highest rank reached'}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(ratio * 100)}
-          >
-            <span className="fill" style={{ '--w': ratio } as CSSProperties} />
-          </span>
-          <p className="meta num">
-            {boss.rank
-              ? `XP reached for ${boss.rank} · ${progress.total_xp} XP total`
-              : <>{next ? `${into} / ${span} XP to ${next.name}` : 'Highest rank reached'} · {progress.total_xp} XP total</>}
-          </p>
-          {boss.rank && (
-            <div className="boss-callout">
-              <p className="meta">
-                {boss.status === 'READY' && `Win the boss battle to become ${boss.rank}.`}
-                {boss.status === 'IN_PROGRESS' && 'Your boss battle is waiting for you.'}
-                {boss.status === 'COOLDOWN' && boss.cooldown_until && `The boss is resting until ${time(boss.cooldown_until)}. Your missed words are in your warm-up.`}
-                {boss.status === 'NEEDS_WORDS' && `Log ${boss.words_needed} more words to unlock the boss battle for ${boss.rank}.`}
-              </p>
-              {(boss.status === 'READY' || boss.status === 'IN_PROGRESS') && (
-                <button className="btn" onClick={onBoss}>{boss.status === 'READY' ? 'Face the boss' : 'Continue the battle'}</button>
-              )}
-            </div>
-          )}
+          <RankProgress progress={progress} onBoss={onBoss} />
         </section>
 
         <section className="card streak-card" aria-labelledby="sk">
