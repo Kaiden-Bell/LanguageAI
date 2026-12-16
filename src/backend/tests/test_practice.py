@@ -97,6 +97,33 @@ def test_pick_prefers_weak_then_fresh_then_oldest_due_and_skips_function_words(v
     assert "y" not in [e.headword for e in pick(entries, NOW, 10, random.Random(1))]
 
 
+@pytest.mark.parametrize("days", [7, 14, 30])
+def test_quiz_period_includes_cutoff_and_finishes_recent_words_before_review(days):
+    cutoff = NOW - timedelta(days=days)
+    entries = [
+        entry(1, "ayer", translation="yesterday", last_seen_at=db.utc_timestamp(cutoff - timedelta(seconds=1)),
+              last_outcome="MISS", tested=2, examples=[Example("Llegué ayer.", None, "LEARNER")]),
+        entry(2, "manual", translation="handbook", created_at=db.utc_timestamp(NOW)),
+        entry(3, "sin glosa", last_seen_at=db.utc_timestamp(NOW)),  # no vocabulary question
+    ]
+    for i, (word, gloss) in enumerate([("luna", "moon"), ("sol", "sun"), ("mar", "sea")], start=4):
+        entries.append(entry(i, word, translation=gloss, last_seen_at=db.utc_timestamp(cutoff),
+                             due_at=db.utc_timestamp(NOW + timedelta(days=3)), tested=1))
+    # All three only support MEANING_MC. Try them again before using the older CLOZE question.
+    items = choose_items(entries, n=3, focus="VOCABULARY", only={"MEANING_MC", "CLOZE"},
+                         listening=False, allow_write=False, now=NOW, rng=random.Random(1), period_days=days)
+    assert {item.entry.id for item in items} == {4, 5, 6}
+
+
+def test_quiz_can_use_only_review_words_when_no_recent_word_fits_the_focus(verbs):
+    entries = bank(verbs)
+    # The only recent entry is a phrase, which cannot be a free-sentence target.
+    entries[3].last_seen_at = db.utc_timestamp(NOW)
+    items = choose_items(entries, n=3, focus="SENTENCES", listening=False, allow_write=True,
+                         now=NOW, rng=random.Random(1), period_days=7)
+    assert {item.entry.id for item in items} == {1, 2, 3}
+
+
 def test_schedule_moves_entries_between_boxes(tmp_path):
     conn = db.connect(tmp_path / "s.db")
     db.migrate(conn)

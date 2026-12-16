@@ -81,6 +81,7 @@ export type AssessmentItem = {
   outcome: Outcome | null
 }
 
+export type QuizPeriodDays = 7 | 14 | 30
 export type QuizFocus = 'MIXED' | 'SENTENCES' | 'READING' | 'LISTENING' | 'WRITING' | 'VOCABULARY' | 'GRAMMAR'
 
 export type Assessment = {
@@ -260,63 +261,13 @@ export type UserSettings = {
 export type Theme = { id: string; label: string; rank_name: string; scene: string | null; unlocked: boolean }
 
 export type StudySessionInput = {
-  mode: StudySession['mode']
+  mode: 'SELF_STUDY'
   activity_type: string
   duration_minutes: number
   context_text: string
   terms: string[]
   sentences: string[]
   words_only?: string[]
-  unit_id?: string
-}
-
-export type UnitStatus = 'new' | 'started' | 'practicing' | 'solid'
-
-export type GuidedUnit = {
-  id: string
-  n: number
-  stage: number
-  title: string
-  summary: string
-  confidence: string
-  prereqs: string[]
-  tenses: string[]
-  lemmas: string[]
-  status: UnitStatus
-  unlocked: boolean
-  lessons: number
-  words_known: number
-  answers: number
-  score: number | null
-  has_lesson: boolean
-}
-
-export type GuidedOverview = {
-  stages: { n: number; title: string; lemma_target: number }[]
-  units: GuidedUnit[]
-  suggestion: { unit_id: string; reason: string } | null
-  packs: { id: string; title: string; bundled: boolean; units: number }[]
-}
-
-export type License = { code: string; url?: string }
-
-export type LessonSection = {
-  path: string
-  title: string
-  kind: 'context' | 'grammar' | 'vocabulary' | 'reading' | 'culture'
-  license: License
-  source_url: string | null
-  extra_attribution: string[]
-  markdown: string
-}
-
-export type GuidedLesson = {
-  unit: GuidedUnit
-  lesson: {
-    pack: { id: string; title: string; attribution: string; license: License; source_url: string | null }
-    sections: LessonSection[]
-  } | null
-  other_packs: { id: string; title: string }[]
 }
 
 export const ACTIVITY_TYPES = [
@@ -421,7 +372,7 @@ export const api = {
   recap: (signal?: AbortSignal) => request<Recap>('GET', '/api/recap', undefined, signal),
   skills: (signal?: AbortSignal) => request<Skills>('GET', '/api/progress/skills', undefined, signal),
   createWarmup: (listening: boolean) => request<Assessment>('POST', '/api/warmups', { listening }),
-  createAssessment: (body: { focus?: QuizFocus; listening?: boolean } = {}) =>
+  createAssessment: (body: { focus?: QuizFocus; period_days?: QuizPeriodDays; listening?: boolean } = {}) =>
     request<Assessment>('POST', '/api/assessments', body),
   answerItem: (id: number, item_id: number, text: string) =>
     request<Assessment>('POST', `/api/assessments/${id}/answers`, { item_id, text }).then(announceGrading),
@@ -439,10 +390,6 @@ export const api = {
   gradeAssessment: (id: number) => request<Assessment>('POST', `/api/assessments/${id}/grade`).then(announceGrading),
   assessmentActivity: (since: string, signal?: AbortSignal) =>
     request<Activity>('GET', `/api/assessments/activity?since=${encodeURIComponent(since)}`, undefined, signal),
-  guided: (signal?: AbortSignal) => request<GuidedOverview>('GET', '/api/guided', undefined, signal),
-  guidedUnit: (id: string, pack?: string, signal?: AbortSignal) =>
-    request<GuidedLesson>('GET', `/api/guided/units/${encodeURIComponent(id)}${pack ? `?pack=${encodeURIComponent(pack)}` : ''}`, undefined, signal),
-  unitQuiz: (id: string) => request<Assessment>('POST', `/api/guided/units/${encodeURIComponent(id)}/quiz`),
   listBank: (params: { q?: string; kind?: 'WORD' | 'PHRASE'; sort?: 'recent' | 'alpha' | 'weak'; offset?: number; limit?: number }, signal?: AbortSignal) => {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v))
