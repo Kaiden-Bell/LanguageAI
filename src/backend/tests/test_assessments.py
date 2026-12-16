@@ -147,6 +147,25 @@ def test_a_sentence_quiz_is_built_by_code_from_the_learners_own_words(quiz, raw_
     assert xp_events(raw_db) == []  # generating a quiz never pays
 
 
+@pytest.mark.parametrize("days", [7, 14, 30])
+def test_period_quiz_prioritizes_a_new_form_of_an_old_word_then_fills_from_review(api, raw_db, days):
+    log_study(api, terms=["viajar", "comer", "vivir", "extrañar"])
+    with raw_db:
+        raw_db.execute("UPDATE study_sessions SET created_at = '2020-01-01T00:00:00Z'")
+        raw_db.execute("UPDATE bank_entries SET misses = 1, last_outcome = 'MISS'")
+    log_study(api, terms=["extrañan"], sentences=["Mis amigos me extrañan."])
+    r = api.post("/api/assessments", json={"focus": "SENTENCES", "period_days": days})
+    assert r.status_code == 201
+    targets = [item["concepts"][0] for item in r.json()["items"]]
+    assert targets[0] == "extrañar"
+    assert len(targets) == len(set(targets)) == rules.SENTENCE_QUIZ_ITEMS
+    assert set(targets[1:]) <= {"viajar", "comer", "vivir"}
+
+
+def test_unknown_quiz_period_is_rejected(api):
+    assert api.post("/api/assessments", json={"period_days": 21}).status_code == 422
+
+
 def test_a_phrase_is_never_asked_as_use_it_in_a_sentence(api):
     log_study(api, terms=["te extrañan mucho", "la maleta", "poder"])
     for _ in range(5):

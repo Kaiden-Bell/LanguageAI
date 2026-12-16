@@ -1,5 +1,7 @@
 # Guided study
 
+> The Guided tab has been retired. Earlier lessons remain in History. This document describes the retained backend, content packs and former interface.
+
 Guided study is an optional path through Spanish: 48 units in four stages, each pairing a short textbook lesson with practice built from the learner's own word bank. Self-study keeps working as before, and it counts toward guided progress.
 
 ## How it works

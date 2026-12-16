@@ -273,6 +273,7 @@ button {
 }
 
 .field > span,
+.field > label,
 legend {
   font-size: 0.875rem;
   color: var(--ink-2);
@@ -331,20 +332,23 @@ textarea {
 }
 
 fieldset.group {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 1rem 1.1rem 0.4rem;
-  margin: 0 0 1.25rem;
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0 0 1.1rem;
   display: grid;
-  gap: 0.6rem;
+  gap: 0.4rem;
 }
 
 fieldset.group legend {
-  padding: 0 0.4rem;
+  padding: 0;
+  margin-bottom: 0.4rem;
 }
 
-fieldset.group input:last-child {
-  margin-bottom: 0.6rem;
+fieldset.group .btn {
+  justify-self: start;
+  margin-left: -0.75rem;
+  color: var(--accent);
 }
 
 .seg {
@@ -449,5 +453,9 @@ ul.error {
   .row2,
   .row3 {
     grid-template-columns: 1fr;
+  }
+
+  .session-details {
+    grid-template-columns: minmax(0, 1fr) 6rem;
   }
 }

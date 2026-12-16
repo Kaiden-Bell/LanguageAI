@@ -100,6 +100,7 @@ def create_assessment(
         assessment_id = compose(
             conn, request.app.state.verbs, user.id, focus=body.focus, listening=body.listening and prefs.listening,
             model_ok=model.status() == "ok", n=None if body.focus == "SENTENCES" else prefs.quiz_items,
+            period_days=body.period_days,
         )
     except NotEnoughMaterial as exc:
         raise HTTPException(409, str(exc))

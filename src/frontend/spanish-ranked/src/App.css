@@ -467,6 +467,10 @@
 }
 
 /* ---------- quiz ---------- */
+.quiz-options {
+  align-items: start;
+}
+
 .notice.warn {
   border-color: var(--bad);
 }
@@ -1463,17 +1467,13 @@ input[type='range']:focus {
   /* Nav drops to its own full-width row under the brand and sign-out. */
   .nav {
     display: flex;
+    justify-content: space-between;
     order: 3;
     flex-basis: 100%;
     min-width: 0;
     gap: 0.25rem;
     overflow-x: auto;
     scrollbar-width: none;
-  }
-
-  /* Five items must fit a 360px phone without scrolling (DESIGN.md: no hidden nav items). */
-  .nav {
-    justify-content: space-between;
   }
 
   .nav button {
@@ -1546,199 +1546,24 @@ input[type='range']:focus {
   }
 }
 
-/* ---------- Guided study ---------- */
+/* Keep all five tabs visible even when the quiz grading indicator is present. */
+@media (max-width: 460px) {
+  .nav {
+    gap: 0;
+    font-size: clamp(0.875rem, 4.2vw, 1rem);
+  }
 
-.guided-next {
-  max-width: 60rem;
-  margin-bottom: 2.5rem;
-}
+  .nav button {
+    flex-direction: column;
+    justify-content: center;
+    min-width: 44px;
+    padding: 0.3rem 0.25rem;
+  }
 
-.guided-next-title {
-  font: 1.6rem/1.25 var(--font-display);
-  margin-bottom: 0.5rem;
-}
-
-.guided-stage {
-  max-width: 60rem;
-  margin-bottom: 2.5rem;
-}
-
-.guided-stage .card-head {
-  border-bottom: 0;
-  margin-bottom: 0.25rem;
-}
-
-.unit-n {
-  color: var(--ink-3);
-  font: 500 0.9rem var(--font-ui);
-  margin-right: 0.35rem;
-}
-
-.unit-row.locked .bank-head,
-.unit-row.locked .bank-tr {
-  color: var(--ink-3);
-}
-
-.unit-next {
-  color: var(--accent);
-  font-weight: 500;
-}
-
-.guided-packs {
-  max-width: 60rem;
-}
-
-.lesson {
-  display: grid;
-  /* minmax(0, ...) lets a wide table scroll inside its card instead of widening the page. */
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  max-width: 50rem;
-}
-
-.lesson-section {
-  padding: 1.25rem 1.75rem;
-  min-width: 0;
-}
-
-.lesson-section > summary {
-  cursor: pointer;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-height: 44px;
-  justify-content: center;
-}
-
-.lesson-section > summary::-webkit-details-marker {
-  display: none;
-}
-
-.lesson-section > summary .cap {
-  margin: 0;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  font-size: 0.75rem;
-}
-
-.lesson-section-title {
-  font: 1.3rem/1.25 var(--font-display);
-}
-
-.lesson-section > summary::after {
-  content: 'Show';
-  color: var(--ink-3);
-  font-size: 0.8rem;
-}
-
-.lesson-section[open] > summary::after {
-  content: 'Hide';
-}
-
-.lesson-section[open] > summary {
-  margin-bottom: 1rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--line);
-}
-
-.lesson-credit {
-  max-width: 50rem;
-  margin-top: 1rem;
-}
-
-.lesson-credit a {
-  color: var(--ink-2);
-}
-
-.lesson-pack {
-  max-width: 24rem;
-  margin-bottom: 1rem;
-}
-
-.md {
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
-}
-
-.md > * + * {
-  margin-top: 0.85rem;
-}
-
-.md h2,
-.md h3,
-.md h4,
-.md h5,
-.md h6 {
-  color: var(--ink);
-  font: 500 1.05rem/1.3 var(--font-ui);
-  margin-top: 1.5rem;
-}
-
-.md h2 {
-  font: 1.25rem/1.25 var(--font-display);
-}
-
-.md strong {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.md ul,
-.md ol {
-  margin-bottom: 0;
-  padding-left: 1.35rem;
-}
-
-.md li + li {
-  margin-top: 0.2rem;
-}
-
-.md li > ul,
-.md li > ol {
-  margin-top: 0.2rem;
-}
-
-.md blockquote {
-  margin-left: 0;
-  margin-right: 0;
-  padding-left: 1rem;
-  border-left: 2px solid var(--line-strong);
-}
-
-.md hr {
-  border: 0;
-  border-top: 1px solid var(--line);
-}
-
-.md-table {
-  overflow-x: auto;
-}
-
-.md table {
-  border-collapse: collapse;
-  font-size: 0.95rem;
-  min-width: 50%;
-  /* Keep words whole; a wide conjugation table scrolls sideways instead (.md-table). */
-  overflow-wrap: normal;
-}
-
-.md th,
-.md td {
-  text-align: left;
-  vertical-align: top;
-  padding: 0.4rem 0.75rem;
-  border-bottom: 1px solid var(--line);
-}
-
-.md th {
-  color: var(--ink);
-  font-weight: 500;
-}
-
-@media (max-width: 960px) {
-  .lesson-section {
-    padding: 1rem 1.1rem;
+  .nav .nav-badge {
+    margin-left: 0;
+    gap: 0.2rem;
+    font-size: 0.65rem;
   }
 }
 
@@ -2138,71 +1963,5 @@ input[type='range']:focus {
 
   .rp-skills .skill {
     grid-template-columns: 4.6rem 1fr 7.5rem;
-  }
-}
-
-/* ---------- lesson audio (browser voice) ---------- */
-
-.lesson-voice-hint {
-  max-width: 50rem;
-}
-
-/* Small inline play button after a Spanish line; the hit area is larger than the icon. */
-.md-play {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  vertical-align: -0.2em;
-  width: 1.75rem;
-  height: 1.75rem;
-  margin: -0.3rem 0 -0.3rem 0.35rem;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: transparent;
-  color: var(--ink-3);
-  cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
-}
-
-.md-play svg {
-  width: 0.7rem;
-  height: 0.7rem;
-  fill: currentColor;
-  margin-left: 0.1rem;
-}
-
-.md-play:hover,
-.md-play:focus-visible {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--hover);
-}
-
-.md td .md-play,
-.md th .md-play {
-  margin-left: 0.25rem;
-}
-
-.selection-speak {
-  position: fixed;
-  z-index: 40;
-  transform: translateX(-50%);
-  min-height: 36px;
-  padding: 0.5rem 0.9rem;
-  background: var(--surface);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
-}
-
-.selection-speak svg {
-  width: 0.7rem;
-  height: 0.7rem;
-  fill: currentColor;
-}
-
-@media (pointer: coarse) {
-  .md-play {
-    width: 2.25rem;
-    height: 2.25rem;
   }
 }

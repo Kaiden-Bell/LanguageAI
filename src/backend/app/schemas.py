@@ -36,10 +36,10 @@ class StudySessionIn(BaseModel):
     duration_minutes: int = Field(ge=1, le=1440, strict=True)
     context_text: _text(2000)
     # A term may carry its own meaning: "te extraño - I miss you". 200 leaves room for both halves.
-    terms: list[_text(200)] = Field(min_length=3, max_length=5)
+    terms: list[_text(200)] = Field(min_length=1, max_length=5)
     # Multi-word terms to save as separate words only, without a phrase entry.
     words_only: list[_text(200)] = Field(default_factory=list, max_length=5)
-    sentences: list[_text(300)] = Field(min_length=2, max_length=3)
+    sentences: list[_text(300)] = Field(min_length=1, max_length=3)
     # Guided study: the syllabus unit this lesson was for (curriculum/units.json).
     unit_id: Annotated[str, StringConstraints(pattern=r"^u\d{2}$")] | None = None
 
@@ -156,6 +156,8 @@ class AnswerIn(BaseModel):
 class CreateAssessmentIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # Prefer terms logged in this rolling window, filling any gaps from the rest of the bank.
+    period_days: Literal[7, 14, 30] | None = None
     # MIXED: varied questions, at most one free sentence. SENTENCES: free sentences only (the model
     # grades them). The others practise one skill.
     focus: Literal["MIXED", "SENTENCES", "READING", "LISTENING", "WRITING", "VOCABULARY", "GRAMMAR"] = "MIXED"

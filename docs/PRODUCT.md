@@ -17,18 +17,18 @@ Language AI turns material a learner already consumes into recorded practice and
 Level 1 succeeds when a user can complete that loop entirely on their own machine, with no account and no cloud AI provider.
 
 ## Positioning
-Learning is tracked from whatever the learner already studies. An optional guided path (docs/GUIDED_STUDY.md) offers a research-ordered syllabus with textbook lessons, but it is never required, and self-study counts toward it. The backend, not the language model, owns XP, rank and streaks. It is self-hosted, with no cloud AI and no external account; dictionary lookups are the only online calls.
+Learners choose what to study, log it, and practise with their own word bank. The backend calculates XP, rank and streaks. The app is self-hosted with no cloud AI or external account. Dictionary lookups are the only online calls.
 
 ## Operating Context
 - One Docker container: React/TypeScript frontend, Python/FastAPI backend, SQLite on a persistent volume, local text-model inference, and LanguageTool as an advisory grammar checker.
 - Single administrator login; password change forced on first login.
 - Day boundaries for streaks and daily XP caps use one configured timezone.
-- Minimum journey: empty dashboard, then Start Study Session (Self-Study or Guided Study, same form in Level 1), then History, then Quick Assessment, then feedback and updated XP/rank/streak.
+- From the dashboard, learners can log a self-study session, review it in History, take a quiz and see their feedback, XP, rank and streak.
 
 ## Capabilities and Constraints
 - Primary CTA: Start Study Session. Secondary: Quick Assessment.
-- Study log captures duration, activity type, context, 3-5 target words/phrases, and 2-3 learner-written sentences.
-- Assessments are short, text-only, and generated only from the learner's own saved study history. With no history, offer a study session instead.
+- The study log captures duration, activity type, context, 1–5 words or phrases and 1–3 learner-written sentences. Speaking is the default activity.
+- Quizzes use the full word bank by default. Learners can prioritise entries logged in the last 7, 14 or 30 days. Older entries fill any remaining places. With an empty bank, offer a study session.
 - Rank is an XP-based activity rank, not a certified proficiency claim. Ladder: Pre-Learner I, II, III, then Learner I, II, III. Thresholds are provisional (see `src/backend/app/rules.py`).
 - Streaks are earned by completed study sessions or submitted assessments, never by opening the app. Missed days end the streak but never remove XP.
 - Reading, Writing, Listening and Speaking are independent skills. Level 1 only evaluates written modalities. Skills not yet assessed must say "Not yet assessed", and no CEFR level is invented.
@@ -46,7 +46,7 @@ Name: Language AI. Spanish is the first language. Authority for scope and rules:
 
 ## Product Principles
 1. Progress is evidence-based: never claim mastery or proficiency that was not demonstrated.
-2. The learner's own material drives everything. Guided study suggests an order but never imposes one: units unlock softly and practice is built from the learner's own words.
+2. The learner sets the pace and chooses the material. Even a single phrase from a conversation can become part of their practice.
 3. Rewards are earned by real study, never by presence, and should never pressure.
 4. The system is auditable and local: original inputs are kept, and the backend (not the model) decides XP.
 5. Built to be forked: language-specific content must stay configurable so other learners can add their own languages.
