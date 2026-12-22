@@ -4,6 +4,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.assessment.feedback import Evidence
 from app.clients.speech import BadRecording, SpeechClient, SpeechUnavailable
 from app.main import create_app
 from app.practice import speaking
@@ -103,42 +104,42 @@ def scored(a):
 
 def test_a_clear_complete_reading_is_a_hit():
     out = scored(analysis(SENTENCE, 0.95))
-    assert out["evidence"] == [{"concept_token": "viajar", "outcome": "HIT", "issue": "none"}]
-    assert out["feedback"].startswith("Good") and out["answer"] == SENTENCE
-    assert out["speech"]["accuracy"] == 1.0 and out["speech"]["targets"] == ["viajar"]
-    assert out["speech"]["timing"]["onset_ms"] == 400
+    assert out.evidence == [Evidence(concept_token="viajar", outcome="HIT", issue="none")]
+    assert out.feedback.startswith("Good") and out.answer == SENTENCE
+    assert out.speech["accuracy"] == 1.0 and out.speech["targets"] == ["viajar"]
+    assert out.speech["timing"]["onset_ms"] == 400
 
 
 def test_a_shaky_target_word_is_partial_and_names_the_sound():
     out = scored(analysis(SENTENCE, 0.95, weak={"viajar": 0.6}))
-    assert out["evidence"][0]["outcome"] == "PARTIAL" and out["evidence"][0]["issue"] == "pronunciation"
-    assert "the rolled rr in “viajar”" in out["feedback"]
+    assert out.evidence[0].outcome == "PARTIAL" and out.evidence[0].issue == "pronunciation"
+    assert "the rolled rr in “viajar”" in out.feedback
 
 
 def test_the_target_word_decides_not_the_others():
     out = scored(analysis(SENTENCE, 0.95, weak={"mañana": 0.3}))
-    assert out["evidence"][0]["outcome"] == "HIT"
-    assert "Watch" in out["feedback"] and "mañana" in out["feedback"]
+    assert out.evidence[0].outcome == "HIT"
+    assert "Watch" in out.feedback and "mañana" in out.feedback
 
 
 def test_skipping_the_target_word_is_a_miss():
     out = scored(analysis(SENTENCE, 0.95, omitted={"viajar"}))
-    assert out["evidence"][0] == {"concept_token": "viajar", "outcome": "MISS", "issue": "skipped"}
-    assert "You skipped “viajar”" in out["feedback"]
+    assert out.evidence == [Evidence(concept_token="viajar", outcome="MISS", issue="skipped")]
+    assert "You skipped “viajar”" in out.feedback
 
 
 def test_a_different_sentence_is_a_miss_and_says_what_was_heard():
     out = scored(analysis(SENTENCE, 0.1, transcript="me gusta la casa"))
-    assert out["evidence"][0]["outcome"] == "MISS" and out["evidence"][0]["issue"] == "words"
-    assert "We heard “me gusta la casa”, which is not the sentence" in out["feedback"]
-    assert "Work on" not in out["feedback"]  # no sound coaching when the words were different
+    assert out.evidence[0].outcome == "MISS" and out.evidence[0].issue == "words"
+    assert "We heard “me gusta la casa”, which is not the sentence" in out.feedback
+    assert "Work on" not in out.feedback  # no sound coaching when the words were different
 
 
 def test_whisper_mishearing_one_word_still_allows_a_hit():
     out = speaking.score_read_aloud("Necesito la maleta para viajar.", "viajar", TARGETS,
                                     analysis("Necesito la maleta para viajar.", 0.95,
                                              transcript="Necesito la maleta pa viajar"))
-    assert out["speech"]["accuracy"] == 0.8 and out["evidence"][0]["outcome"] == "HIT"
+    assert out.speech["accuracy"] == 0.8 and out.evidence[0].outcome == "HIT"
 
 
 def test_recordings_that_cannot_be_scored_ask_for_another_try():

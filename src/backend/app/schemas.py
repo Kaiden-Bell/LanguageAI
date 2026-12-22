@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
+from .assessment.feedback import Evidence, Outcome
+
 ACTIVITY_TYPES = ("READING", "LISTENING", "WATCHING", "WRITING", "SPEAKING", "FLASHCARDS", "CLASS", "OTHER")
 
 # Control characters other than newline/tab are rejected rather than stored.
@@ -204,19 +206,13 @@ class SubmitIn(BaseModel):
     answers: list[AnswerIn] = Field(min_length=1, max_length=10)
 
 
-class EvidenceOut(BaseModel):
-    concept_token: str
-    outcome: str
-    issue: str
-
-
 class AssessmentItemOut(BaseModel):
     id: int
     prompt: str
     concepts: list[str]
     response_text: str | None
     feedback: str | None
-    evidence: list[EvidenceOut]
+    evidence: list[Evidence]
     item_type: str = "WRITE"
     modality: str = "WRITING"
     skill: str = "WRITING"
@@ -227,7 +223,7 @@ class AssessmentItemOut(BaseModel):
     entry_id: int | None = None
     # Revealed once the item has been checked.
     answer: str | None = None
-    outcome: str | None = None
+    outcome: Outcome | None = None
     # Speaking questions, once answered: transcript, per-word and per-sound scores, timing
     # (practice/speaking.py). skipped: answered with "Skip", so not scored.
     speech: dict | None = None

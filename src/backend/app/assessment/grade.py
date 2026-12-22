@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from pydantic import ValidationError
+
 from .. import db, progression, rules
 from ..clients.grammar import GrammarChecker
 from ..clients.model import LanguageModel, ModelUnavailable
@@ -27,10 +29,9 @@ from ..practice.select import schedule
 from ..practice.templates import SPEAKING_TYPES
 from ..schemas import normalize_token
 from . import concept_guidance, scrub
+from .feedback import ItemFeedback, ModelReply, describe, reply_schema
 
-OUTCOMES = ["HIT", "PARTIAL", "MISS"]
 MAX_ATTEMPTS = 2  # one retry on invalid output
-MAX_FEEDBACK_CHARS = 600
 
 SYSTEM_PROMPT = (
     "You grade short written Spanish answers from a beginner learner. "
@@ -93,29 +94,7 @@ def save_answers(conn: sqlite3.Connection, user_id: int, assessment_id: int, ans
             conn.execute("UPDATE assessment_items SET response_text = ? WHERE id = ?", (text, item_id))
 
 
-# ---------- prompt, schema, validation ----------
-
-
-def build_schema(concepts: list[str]) -> dict:
-    return {
-        "type": "object",
-        "properties": {
-            "feedback": {"type": "string"},
-            "evidence": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "concept_token": {"type": "string", "enum": concepts},
-                        "outcome": {"type": "string", "enum": OUTCOMES},
-                        "issue": {"type": "string"},
-                    },
-                    "required": ["concept_token", "outcome", "issue"],
-                },
-            },
-        },
-        "required": ["feedback", "evidence"],
-    }
+# ---------- prompt and model call ----------
 
 
 def format_hints(envelope: dict) -> str:
@@ -143,48 +122,22 @@ def build_messages(prompt: str, answer: str, concepts: list[str], envelope: dict
     return SYSTEM_PROMPT + (HINTS_SYSTEM_SUFFIX if hinted else ""), user
 
 
-def validate(content: str, concepts: list[str]) -> tuple[dict | None, str | None]:
-    """Returns ({"feedback", "evidence"}, error). Rejects anything malformed or out of scope."""
-    try:
-        parsed = json.loads(content)
-    except json.JSONDecodeError as exc:
-        return None, f"invalid JSON: {exc}"
-    if not isinstance(parsed, dict) or not isinstance(parsed.get("evidence"), list):
-        return None, "missing evidence list"
-    feedback = parsed.get("feedback")
-    if not isinstance(feedback, str) or not feedback.strip():
-        return None, "missing feedback"
-    seen: dict[str, dict] = {}
-    for record in parsed["evidence"]:
-        if not isinstance(record, dict):
-            return None, "evidence record is not an object"
-        token, outcome, issue = record.get("concept_token"), record.get("outcome"), record.get("issue", "")
-        if token not in concepts:
-            return None, f"unknown concept {token!r}"
-        if token in seen:
-            return None, f"duplicate concept {token!r}"
-        if outcome not in OUTCOMES:
-            return None, f"bad outcome {outcome!r}"
-        seen[token] = {"concept_token": token, "outcome": outcome, "issue": issue if isinstance(issue, str) else ""}
-    missing = [c for c in concepts if c not in seen]
-    if missing:
-        return None, f"missing concepts {missing}"
-    return {"feedback": feedback.strip()[:MAX_FEEDBACK_CHARS], "evidence": [seen[c] for c in concepts]}, None
-
-
-def grade_item(model: LanguageModel, prompt: str, answer: str, concepts: list[str], envelope: dict) -> dict:
+def grade_item(model: LanguageModel, prompt: str, answer: str, concepts: list[str], envelope: dict) -> ItemFeedback:
     system, user = build_messages(prompt, answer, concepts, envelope)
-    schema = build_schema(concepts)
-    error = None
+    schema = reply_schema(concepts)
+    note = error = ""
     for _ in range(MAX_ATTEMPTS):
-        # ModelUnavailable propagates: the caller keeps the answers and offers a retry. A retry after
-        # invalid output says why, because at temperature 0 the same request gives the same output.
-        note = f"\nYour previous output was rejected: {error}. Return valid JSON for exactly the listed target concepts." if error else ""
+        # ModelUnavailable propagates: the caller keeps the answers and offers a retry.
         content = model.chat_json(system, user + note, schema, max_tokens=512)
-        graded, error = validate(content, concepts)
-        if graded:
-            return graded
-    raise GradingError(error or "invalid grading output")
+        try:
+            reply = ModelReply.model_validate_json(content, context={"concepts": concepts})
+        except ValidationError as exc:
+            # The retry says why, because at temperature 0 the same request gives the same output.
+            error = describe(exc)
+            note = f"\nYour previous output was rejected: {error}. Return valid JSON for exactly the listed target concepts."
+        else:
+            return ItemFeedback(feedback=reply.feedback, evidence=reply.evidence)
+    raise GradingError(error)
 
 
 # ---------- grading ----------
@@ -227,7 +180,7 @@ def grade_assessment(
         if item["item_type"] != "WRITE":
             with conn:
                 conn.execute("UPDATE assessment_items SET feedback_json = ? WHERE id = ?",
-                             (json.dumps(evaluate(item, item["response_text"]), ensure_ascii=False), item["id"]))
+                             (evaluate(item, item["response_text"]).to_json(), item["id"]))
             continue
         concepts = [c["token"] for c in json.loads(item["expected_criteria_json"])["concepts"]]
         stored = json.loads(item["checker_findings_json"]) if item["checker_findings_json"] else None
@@ -244,7 +197,7 @@ def grade_assessment(
         with conn:
             conn.execute(
                 "UPDATE assessment_items SET feedback_json = ?, checker_findings_json = ? WHERE id = ?",
-                (json.dumps(graded, ensure_ascii=False), json.dumps(envelope, ensure_ascii=False), item["id"]),
+                (graded.to_json(), json.dumps(envelope, ensure_ascii=False), item["id"]),
             )
 
     try:
@@ -273,19 +226,18 @@ def _finalize(conn: sqlite3.Connection, user_id: int, assessment_id: int, tz: Zo
         correct = 0
         for item in items:
             ids = {c["token"]: c["id"] for c in json.loads(item["expected_criteria_json"])["concepts"]}
-            evidence = json.loads(item["feedback_json"])["evidence"]
-            for record in evidence:
+            feedback = ItemFeedback.model_validate_json(item["feedback_json"])
+            for record in feedback.evidence:
                 conn.execute(
                     "INSERT INTO concept_evidence (concept_id, assessment_item_id, modality, evidence_type,"
                     " outcome, assistance_level) VALUES (?, ?, ?, 'ASSESSMENT', ?, 'UNKNOWN')",
-                    (ids[record["concept_token"]], item["id"], item["modality"], record["outcome"]),
+                    (ids[record.concept_token], item["id"], item["modality"], record.outcome),
                 )
-            if not evidence:
+            if feedback.outcome is None:
                 continue  # a skipped speaking question: not correct, and the word's schedule stays put
-            correct += all(r["outcome"] == "HIT" for r in evidence)
+            correct += feedback.correct
             if item["bank_entry_id"]:
-                worst = next((o for o in ("MISS", "PARTIAL") if any(r["outcome"] == o for r in evidence)), "HIT")
-                schedule(conn, item["bank_entry_id"], worst, now)
+                schedule(conn, item["bank_entry_id"], feedback.outcome, now)
         repeat = conn.execute(
             "SELECT 1 FROM assessments WHERE user_id = ? AND id != ? AND status = 'GRADED'"
             " AND fingerprint = (SELECT fingerprint FROM assessments WHERE id = ?)",

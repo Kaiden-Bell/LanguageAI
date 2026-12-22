@@ -261,11 +261,11 @@ def test_accents_only_mistakes_are_partly_right():
                                    "explain": "viajar · yo · preterite: viajé."}),
     }
     partly = evaluate(item, "viaje")
-    assert partly["evidence"][0]["outcome"] == "PARTIAL" and "accents" in partly["feedback"]
+    assert partly.outcome == "PARTIAL" and "accents" in partly.feedback
     right = evaluate(item, "  Viajé. ")  # case, spacing and punctuation never matter
-    assert right["evidence"][0]["outcome"] == "HIT" and "yo · preterite" in right["feedback"]
+    assert right.outcome == "HIT" and "yo · preterite" in right.feedback
     wrong = evaluate(item, "viajo")
-    assert wrong["evidence"][0]["outcome"] == "MISS" and "“viajé”" in wrong["feedback"]
+    assert wrong.outcome == "MISS" and "“viajé”" in wrong.feedback
 
 
 def test_answering_twice_or_out_of_scope_is_refused(api, raw_db):
@@ -445,6 +445,8 @@ def test_malformed_grading_output_is_retried_once(api, quiz, model):
         json.dumps({"feedback": "ok", "evidence": [{"concept_token": "poder", "outcome": "EXCELLENT", "issue": "none"}]}),
         json.dumps({"feedback": "", "evidence": [{"concept_token": "poder", "outcome": "HIT", "issue": "none"}]}),
         json.dumps({"feedback": "ok", "evidence": []}),
+        json.dumps({"feedback": "ok", "evidence": [{"concept_token": "poder", "outcome": "HIT"}]}),
+        json.dumps({"feedback": "ok", "evidence": [{"concept_token": "poder", "outcome": "HIT", "issue": "none"}], "skipped": True}),
         json.dumps({"feedback": "ok", "evidence": [{"concept_token": "poder", "outcome": "HIT", "issue": "none"}] * 2}),
         # Everything asked for, plus a record for a concept that is not a target: out of scope, not just surplus.
         json.dumps({"feedback": "ok", "evidence": [
@@ -454,13 +456,39 @@ def test_malformed_grading_output_is_retried_once(api, quiz, model):
         ]}),
     ],
     ids=["not json", "no evidence", "foreign concept", "invented outcome", "blank feedback", "missing concept",
-         "duplicate concept", "extra concept for another question"],
+         "missing issue", "field the model may not set", "duplicate concept", "extra concept for another question"],
 )
 def test_unvalidated_model_output_never_awards_xp(api, quiz, model, raw_db, bad):
     model.queue = [bad, bad]
     body = api.post(f"/api/assessments/{quiz['id']}/submit", json=answers(quiz)).json()
     assert body["status"] == "SUBMITTED" and "could not be validated" in body["grading_error"]
     assert xp_events(raw_db) == [] and raw_db.execute("SELECT COUNT(*) FROM concept_evidence").fetchone()[0] == 0
+
+
+def test_the_retry_tells_the_model_what_was_wrong(api, quiz, model):
+    model.queue = [json.dumps({"feedback": "ok", "evidence": [{"concept_token": "poder", "outcome": "GREAT", "issue": "x"}]})]
+    assert api.post(f"/api/assessments/{quiz['id']}/submit", json=answers(quiz)).json()["status"] == "GRADED"
+    retry = model.calls[-3][2]  # item 1 twice, then items 2 and 3
+    assert "evidence.0.outcome: Input should be 'HIT', 'PARTIAL' or 'MISS'" in retry
+
+
+def test_model_grading_is_reordered_trimmed_and_limited_to_the_targets():
+    from app.assessment.feedback import MAX_FEEDBACK_CHARS, ItemFeedback, ModelReply, reply_schema
+
+    record = {"outcome": "HIT", "issue": "none"}
+    raw = {"feedback": " " + "é" * 700, "evidence": [{"concept_token": "b", **record},
+                                                     {"concept_token": "a", **record, "outcome": "PARTIAL"}]}
+    reply = ModelReply.model_validate_json(json.dumps(raw), context={"concepts": ["a", "b"]})
+    assert [e.concept_token for e in reply.evidence] == ["a", "b"] and reply.feedback == "é" * MAX_FEEDBACK_CHARS
+    graded = ItemFeedback(feedback=reply.feedback, evidence=reply.evidence)
+    assert graded.outcome == "PARTIAL" and not graded.correct
+    assert set(json.loads(graded.to_json())) == {"feedback", "evidence"}  # unused fields are not stored
+    assert ItemFeedback.model_validate_json(graded.to_json()) == graded
+
+    schema = reply_schema(["a", "b"])
+    assert "$ref" not in json.dumps(schema)
+    properties = schema["properties"]["evidence"]["items"]["properties"]
+    assert properties["concept_token"]["enum"] == ["a", "b"] and properties["outcome"]["enum"] == ["HIT", "PARTIAL", "MISS"]
 
 
 def test_a_failure_while_awarding_rolls_back_the_grade_and_the_evidence(api, quiz, raw_db, monkeypatch):

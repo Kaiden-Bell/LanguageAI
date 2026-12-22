@@ -5,7 +5,6 @@ does not count for the streak. The warm-up is a short code-checked quiz built fr
 words; the first one of each day pays a little XP.
 """
 
-import json
 import sqlite3
 from datetime import datetime, timezone
 
@@ -13,6 +12,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
 from . import db, progression, rules, user_settings
+from .assessment.feedback import ItemFeedback
 from .deps import CurrentUser, get_db, ready_user
 from .lexicon import bank
 from .practice.compose import NotEnoughMaterial, compose
@@ -92,9 +92,7 @@ def recap(conn: sqlite3.Connection, user_id: int, now: datetime, tz) -> dict:
     if last:
         correct = 0
         for r in conn.execute("SELECT feedback_json FROM assessment_items WHERE assessment_id = ?", (last["id"],)):
-            evidence = json.loads(r["feedback_json"])["evidence"] if r["feedback_json"] else []
-            # Empty for a skipped speaking question: not correct.
-            correct += bool(evidence) and all(e["outcome"] == "HIT" for e in evidence)
+            correct += bool(r["feedback_json"]) and ItemFeedback.model_validate_json(r["feedback_json"]).correct
         last_quiz = {"id": last["id"], "kind": last["kind"], "graded_at": last["graded_at"],
                      "correct": correct, "total": last["total"]}
     streak = progression.progress(conn, user_id, now, tz)["streak"]
