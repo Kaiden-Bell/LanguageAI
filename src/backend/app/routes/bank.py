@@ -5,9 +5,9 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from .deps import CurrentUser, get_db, ready_user
-from .lexicon import bank
-from .lexicon.enrich import preview
+from ..deps import CurrentUser, get_db, ready_user
+from ..lexicon import bank
+from ..lexicon.enrich import preview
 
 router = APIRouter(prefix="/api", tags=["word-bank"])
 

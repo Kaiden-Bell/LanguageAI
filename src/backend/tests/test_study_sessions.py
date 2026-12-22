@@ -3,7 +3,7 @@ import copy
 import pytest
 from fastapi.testclient import TestClient
 
-from app import routes_sessions
+from app.routes import sessions
 from app.main import create_app
 
 VALID = {
@@ -113,7 +113,7 @@ def test_a_failure_midway_saves_nothing(settings, authed, raw_db, monkeypatch):
             raise RuntimeError("disk on fire")
         return text.lower()
 
-    monkeypatch.setattr(routes_sessions, "normalize_token", boom)
+    monkeypatch.setattr(sessions, "normalize_token", boom)
     with TestClient(authed.app, raise_server_exceptions=False, cookies=authed.cookies,
                     headers={"X-CSRF-Token": authed.headers["X-CSRF-Token"]}) as c:
         assert c.post("/api/study-sessions", json=payload()).status_code == 500

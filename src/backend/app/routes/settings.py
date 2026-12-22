@@ -3,9 +3,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import themes, user_settings
-from .deps import CurrentUser, get_db, ready_user
-from .security import verify_password
+from .. import themes, user_settings
+from ..deps import CurrentUser, get_db, ready_user
+from ..security import verify_password
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 

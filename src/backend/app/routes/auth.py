@@ -3,9 +3,9 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import db
-from .deps import SESSION_COOKIE, CurrentUser, current_user, get_db
-from .security import DUMMY_HASH, hash_password, hash_token, new_token, verify_password
+from .. import db
+from ..deps import SESSION_COOKIE, CurrentUser, current_user, get_db
+from ..security import DUMMY_HASH, hash_password, hash_token, new_token, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 

@@ -4,10 +4,10 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from . import db, progression
-from .deps import CurrentUser, get_db, ready_user
-from .lexicon import bank
-from .schemas import AwardOut, StudySessionCreated, StudySessionIn, StudySessionOut, StudySessionPage, normalize_token
+from .. import db, progression
+from ..deps import CurrentUser, get_db, ready_user
+from ..lexicon import bank
+from ..schemas import AwardOut, StudySessionCreated, StudySessionIn, StudySessionOut, StudySessionPage, normalize_token
 
 router = APIRouter(prefix="/api/study-sessions", tags=["study-sessions"])
 

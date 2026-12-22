@@ -7,11 +7,11 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
-from . import progression, user_settings
-from .assessment.load import load_assessment
-from .deps import CurrentUser, get_db, get_model, ready_user
-from .practice import boss
-from .practice.compose import NeedsModel, NotEnoughMaterial
+from .. import progression, user_settings
+from ..assessment.load import load_assessment
+from ..deps import CurrentUser, get_db, get_model, ready_user
+from ..practice import boss
+from ..practice.compose import NeedsModel, NotEnoughMaterial
 
 router = APIRouter(prefix="/api/boss", tags=["boss"])
 

@@ -77,7 +77,7 @@ Each entry shows:
   | `enrich.py` | Background worker |
   | `bank.py` | Entries |
 
-- `routes_bank.py`
+- `routes/bank.py`
 - migration V5 in `db.py`
 - `WordBank.tsx`
 - the lookup chip under each term in `NewSession.tsx`
@@ -183,7 +183,7 @@ The endpoint is `POST /api/assessments/{id}/answers`.
 - Without a Spanish voice, the listening stage is skipped and the result says so.
 - **Where the code is:**
   - `app/practice/boss.py`
-  - `routes_boss.py`
+  - `routes/boss.py`
   - migration V7 (`boss_attempts`, `boss_passes`)
   - `Boss.tsx`
 - `GET /api/progress` reports the rank held, not the rank reached by XP.

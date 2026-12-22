@@ -235,14 +235,14 @@ def test_silence_asks_for_another_try(api, raw_db, speech):
 
 
 def test_oversized_and_empty_uploads_are_refused(api, speech, monkeypatch):
-    from app import routes_assessments
+    from app.routes import assessments
 
     quiz = speaking_quiz(api)
     item = quiz["items"][0]
     r = api.post(f"/api/assessments/{quiz['id']}/items/{item['id']}/audio",
                  files={"audio": ("a.webm", b"", "audio/webm")})
     assert r.status_code == 422
-    monkeypatch.setattr(routes_assessments, "MAX_AUDIO_BYTES", 4)
+    monkeypatch.setattr(assessments, "MAX_AUDIO_BYTES", 4)
     assert record(api, quiz, item).status_code == 413
     assert speech.calls == []
 

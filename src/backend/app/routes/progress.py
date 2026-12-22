@@ -2,10 +2,10 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Request
 
-from . import analytics, progression
-from .deps import CurrentUser, get_db, ready_user
-from .practice import skills
-from .schemas import AnalyticsOut, AnalyticsPeriod, ProgressOut
+from .. import analytics, progression
+from ..deps import CurrentUser, get_db, ready_user
+from ..practice import skills
+from ..schemas import AnalyticsOut, AnalyticsPeriod, ProgressOut
 
 router = APIRouter(prefix="/api/progress", tags=["progress"])
 

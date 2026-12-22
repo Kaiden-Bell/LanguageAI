@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Request
 
-from . import db
-from .deps import CurrentUser, get_grammar, get_model, get_speech, ready_user
-from .schemas import SystemStatus
+from .. import db
+from ..deps import CurrentUser, get_grammar, get_model, get_speech, ready_user
+from ..schemas import SystemStatus
 
 router = APIRouter(prefix="/api/system", tags=["system"])
 

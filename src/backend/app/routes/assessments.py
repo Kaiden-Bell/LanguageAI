@@ -4,17 +4,17 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 
-from . import db, user_settings
-from .assessment import grade as grading
-from .assessment import worker
-from .assessment.load import load_assessment
-from .clients.speech import BadRecording, SpeechUnavailable
-from .deps import CurrentUser, get_db, get_grammar, get_model, get_speech, ready_user
-from .practice import answer as answering
-from .practice import speaking
-from .practice.compose import NeedsModel, NeedsSpeech, NotEnoughMaterial, compose
-from .practice.templates import SPEAKING_TYPES
-from .schemas import (
+from .. import db, user_settings
+from ..assessment import grade as grading
+from ..assessment import worker
+from ..assessment.load import load_assessment
+from ..clients.speech import BadRecording, SpeechUnavailable
+from ..deps import CurrentUser, get_db, get_grammar, get_model, get_speech, ready_user
+from ..practice import answer as answering
+from ..practice import speaking
+from ..practice.compose import NeedsModel, NeedsSpeech, NotEnoughMaterial, compose
+from ..practice.templates import SPEAKING_TYPES
+from ..schemas import (
     AnswerIn,
     AssessmentOut,
     AssessmentPage,
