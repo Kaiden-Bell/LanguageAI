@@ -5,12 +5,13 @@ import sqlite3
 from datetime import datetime
 
 from .. import db
+from ..assessment.feedback import Evidence, ItemFeedback
 from . import check, speaking
 from .templates import SPEAKING_TYPES
 
 
-def evaluate(item: sqlite3.Row, response: str) -> dict:
-    """The same shape the model grader produces: {"feedback", "evidence"}, plus the answer to show."""
+def evaluate(item: sqlite3.Row, response: str) -> ItemFeedback:
+    """The code-checked counterpart of the model grader, plus the answer to show."""
     key = json.loads(item["answer_json"])
     token = json.loads(item["expected_criteria_json"])["concepts"][0]["token"]
     kind, accept, display = key["check"], key["accept"], key["display"]
@@ -39,12 +40,9 @@ def evaluate(item: sqlite3.Row, response: str) -> dict:
         feedback = f"The answer is “{display}”."
     if explain and (outcome != "HIT" or item["skill"] == "GRAMMAR"):
         feedback = f"{feedback} {explain}"
-    return {
-        "feedback": feedback,
-        "evidence": [{"concept_token": token, "outcome": outcome,
-                      "issue": "none" if outcome == "HIT" else (note or "wrong")}],
-        "answer": display,
-    }
+    issue = "none" if outcome == "HIT" else (note or "wrong")
+    return ItemFeedback(feedback=feedback, answer=display,
+                        evidence=[Evidence(concept_token=token, outcome=outcome, issue=issue)])
 
 
 class Closed(Exception):
@@ -72,7 +70,7 @@ def open_item(conn: sqlite3.Connection, user_id: int, assessment_id: int, item_i
     return item
 
 
-def _record(conn: sqlite3.Connection, assessment_id: int, item_id: int, text: str, feedback: dict | None,
+def _record(conn: sqlite3.Connection, assessment_id: int, item_id: int, text: str, feedback: ItemFeedback | None,
             now: datetime, fingerprint, also=None) -> bool:
     """Save the answer, then (same transaction) run `also(conn)`. Returns True when that was the last
     unanswered item, after moving the quiz to SUBMITTED."""
@@ -80,7 +78,7 @@ def _record(conn: sqlite3.Connection, assessment_id: int, item_id: int, text: st
         updated = conn.execute(
             "UPDATE assessment_items SET response_text = ?, answered_at = ?, feedback_json = ?"
             " WHERE id = ? AND response_text IS NULL",
-            (text, db.utc_timestamp(now), json.dumps(feedback, ensure_ascii=False) if feedback else None, item_id),
+            (text, db.utc_timestamp(now), feedback.to_json() if feedback else None, item_id),
         ).rowcount
         if updated != 1:
             raise Closed("That question was already answered.")
@@ -120,8 +118,8 @@ def answer_audio(conn: sqlite3.Connection, user_id: int, assessment_id: int, ite
     key = json.loads(item["answer_json"])
     token = json.loads(item["expected_criteria_json"])["concepts"][0]["token"]
     scored = speaking.score_read_aloud(key["display"], token, key.get("targets") or [], analysis)
-    if key.get("explain") and scored["evidence"][0]["outcome"] != "HIT":
-        scored["feedback"] = f"{scored['feedback']} {key['explain']}"
+    if key.get("explain") and not scored.correct:
+        scored.feedback = f"{scored.feedback} {key['explain']}"
     row = speaking.attempt_row(analysis, scored)
 
     def save_attempt(c: sqlite3.Connection) -> None:
@@ -146,5 +144,5 @@ def skip_speaking(conn: sqlite3.Connection, user_id: int, assessment_id: int, it
     if item["item_type"] not in SPEAKING_TYPES:
         raise LookupError("Only speaking questions can be skipped.")
     key = json.loads(item["answer_json"])
-    feedback = {"feedback": "Skipped.", "evidence": [], "answer": key["display"], "skipped": True}
+    feedback = ItemFeedback(feedback="Skipped.", evidence=[], answer=key["display"], skipped=True)
     return _record(conn, assessment_id, item_id, "", feedback, now, fingerprint)

@@ -3,7 +3,7 @@ import copy
 import pytest
 from fastapi.testclient import TestClient
 
-from app import routes_sessions
+from app.routes import sessions
 from app.main import create_app
 
 VALID = {
@@ -23,15 +23,24 @@ def payload(**overrides):
 
 
 def test_valid_session_is_saved_and_returned(authed, raw_db):
-    r = authed.post("/api/study-sessions", json=payload(mode="GUIDED_STUDY"))
+    r = authed.post("/api/study-sessions", json=payload())
     assert r.status_code == 201
     body = r.json()
-    assert body["mode"] == "GUIDED_STUDY" and body["language_code"] == "es"
+    assert body["mode"] == "SELF_STUDY" and body["language_code"] == "es"
     assert body["terms"] == VALID["terms"] and body["sentences"] == VALID["sentences"]
     assert body["completed_at"] and body["created_at"]
     assert body.pop("award")
     assert authed.get(f"/api/study-sessions/{body['id']}").json() == body
     assert raw_db.execute("SELECT COUNT(*) FROM study_terms").fetchone()[0] == 3
+
+
+def test_past_guided_sessions_still_show_but_new_ones_are_refused(authed, raw_db):
+    assert authed.post("/api/study-sessions", json=payload(mode="GUIDED_STUDY")).status_code == 422
+    session = authed.post("/api/study-sessions", json=payload()).json()
+    with raw_db:
+        raw_db.execute("UPDATE study_sessions SET mode = 'GUIDED_STUDY', unit_id = 'u20' WHERE id = ?", (session["id"],))
+    assert authed.get("/api/study-sessions").json()["items"][0]["mode"] == "GUIDED_STUDY"
+    assert authed.get(f"/api/study-sessions/{session['id']}").json()["mode"] == "GUIDED_STUDY"
 
 
 def test_one_phrase_and_one_sentence_save_a_conversation(authed):
@@ -104,7 +113,7 @@ def test_a_failure_midway_saves_nothing(settings, authed, raw_db, monkeypatch):
             raise RuntimeError("disk on fire")
         return text.lower()
 
-    monkeypatch.setattr(routes_sessions, "normalize_token", boom)
+    monkeypatch.setattr(sessions, "normalize_token", boom)
     with TestClient(authed.app, raise_server_exceptions=False, cookies=authed.cookies,
                     headers={"X-CSRF-Token": authed.headers["X-CSRF-Token"]}) as c:
         assert c.post("/api/study-sessions", json=payload()).status_code == 500

@@ -147,3 +147,23 @@ def test_daily_views_follow_each_award_day_after_a_timezone_change(authed, raw_d
     assert report.series[0].xp > 0 and report.series[-1].xp > 0
     assert report.summary.sessions == 2 and report.summary.study_minutes == 35
     assert report.summary.xp == report.progress.total_xp
+
+
+def test_sessions_without_an_award_use_their_timestamp_in_the_current_timezone(authed, raw_db):
+    first = datetime.combine(date(2026, 3, 9), datetime.min.time(), TZ).astimezone(timezone.utc)
+    for when, minutes in [(first - timedelta(seconds=1), 40), (first, 12), (NOW, 20)]:
+        add_session(raw_db, when, minutes)
+    with raw_db:
+        raw_db.execute("DELETE FROM xp_events")
+    report = analytics.report(raw_db, 1, "7d", NOW, TZ)
+    assert [p.study_minutes for p in report.series] == [12, 0, 0, 0, 0, 0, 20]
+    assert report.summary.sessions == 2 and report.summary.xp == 0
+    assert analytics.report(raw_db, 1, "all", NOW, TZ).summary.sessions == 3
+
+
+def test_a_pass_above_a_missing_one_has_no_promotion_date(authed, raw_db):
+    with raw_db:
+        raw_db.execute("INSERT INTO boss_passes (user_id, rank_name, passed_at) VALUES (1, ?, ?)",
+                       (rules.RANKS[2][1], db.utc_timestamp(NOW)))
+    milestone = analytics.report(raw_db, 1, "all", NOW, TZ).milestones[2]
+    assert not milestone.earned and milestone.promoted_on is None

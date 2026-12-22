@@ -33,8 +33,8 @@ Learners choose what to study, log it, and practise with their own word bank. Th
 - The Dashboard links to personal analytics. Daily and monthly trends use local XP awards and logged session durations. Rank history uses recorded promotions. The app never tracks time spent browsing.
 - Streaks are earned by completed study sessions or submitted assessments, never by opening the app. Missed days end the streak but never remove XP.
 - Reading, Writing, Listening and Speaking are independent skills. Level 1 only evaluates written modalities. Skills not yet assessed must say "Not yet assessed", and no CEFR level is invented.
-- Level 2 (docs/ROADMAP.md) added a word bank, code-built quizzes with listening through the browser's voice, a daily recap and warm-up, a real skill profile, and boss battles that gate rank-ups. Still excluded: placement tests, speaking assessment, PDF ingestion, Anki export, multi-user accounts and cloud hosting.
-- Design concepts and prototypes may preview post-MVP features (Challenges, speaking, listening) as clearly locked or future, but the shipped Level 1 app should not carry placeholders that complicate it.
+- Level 2 (docs/ROADMAP.md) added a word bank, code-built quizzes with listening through the browser's voice, a daily recap and warm-up, a real skill profile, and boss battles that gate rank-ups. Speaking is assessed by reading a sentence aloud, through an optional local speech service. Still excluded: placement tests, PDF ingestion, Anki export, multi-user accounts and cloud hosting.
+- Design concepts and prototypes may preview unbuilt features (such as Challenges) as clearly locked or future, but the shipped app should not carry placeholders that complicate it.
 - Word meanings, example sentences and phrase translations are looked up online (Wiktionary, Tatoeba, MyMemory), cached locally, and can be turned off. Only the looked-up Spanish text is sent. Everything else, including conjugation and grammar analysis, is local. See `docs/ROADMAP.md`.
 
 ## Brand Commitments

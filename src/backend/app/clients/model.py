@@ -1,4 +1,4 @@
-"""Ollama client: the essential local model (MVP_DESIGN.md §5, §8)."""
+"""Ollama client (MVP_DESIGN.md §5, §8)."""
 
 from typing import Protocol
 
@@ -6,12 +6,12 @@ import httpx
 
 
 class ModelUnavailable(Exception):
-    """The model could not be reached, timed out, or refused the request. Never loses learner data."""
+    """Messages reach the learner as the quiz's grading error."""
 
 
 class LanguageModel(Protocol):
     def chat_json(self, system: str, user: str, schema: dict, *, max_tokens: int = 512) -> str:
-        """Return the model's raw JSON text, constrained to ``schema``. Raises ModelUnavailable."""
+        """Raises ModelUnavailable. The JSON is returned unparsed: the caller must validate it."""
         ...
 
     def status(self) -> str:
@@ -34,11 +34,11 @@ class OllamaClient:
 
     def chat_json(self, system: str, user: str, schema: dict, *, max_tokens: int = 512) -> str:
         if not self._url:
-            raise ModelUnavailable("model service is not configured")
+            raise ModelUnavailable("The language model is not set up on this server.")
         body = {
             "model": self._model,
             "stream": False,
-            # Temperature 0 and a token cap: reproducible grading, and a runaway answer fails fast.
+            # Temperature 0 keeps grading as consistent as it can be; the cap makes a runaway answer fail fast.
             "options": {"temperature": 0, "num_predict": max_tokens},
             "format": schema,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -47,8 +47,7 @@ class OllamaClient:
             response = self._http.post(f"{self._url}/api/chat", json=body)
             response.raise_for_status()
             return response.json()["message"]["content"]
-        # These messages reach the learner (as a quiz's grading error), so they say what happened in
-        # plain words. The exception chain keeps the technical detail for the server log.
+        # Plain words for the learner; the exception chain keeps the technical detail.
         except httpx.TimeoutException as exc:
             raise ModelUnavailable("The language model took too long to answer.") from exc
         except httpx.ConnectError as exc:

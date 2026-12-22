@@ -84,6 +84,6 @@ class Grader:
                 except Exception as exc:  # out of the queue, so one broken quiz can't block the rest
                     log.exception("grading quiz %s failed", row["id"])
                     conn.rollback()
-                    grading._record_error(conn, row["id"], f"Grading failed unexpectedly ({type(exc).__name__}).")
+                    grading.record_error(conn, row["id"], f"Grading failed unexpectedly ({type(exc).__name__}).")
                 done += 1
         return done

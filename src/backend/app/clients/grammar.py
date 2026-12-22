@@ -1,11 +1,7 @@
-"""LanguageTool client: an advisory spelling/grammar pass (MVP_DESIGN.md §8).
+"""LanguageTool client (MVP_DESIGN.md §8).
 
-LanguageTool never decides anything. Its findings are stored with the attempt and reach the model only
-as hints. When it is slow or down, grading carries on without it and the result says so, using an
-envelope that is distinct from "checked, nothing found":
-
-    {"status": "ok", "matches": [...]}            checked
-    {"status": "unavailable", "reason": "..."}    not checked
+Its findings are only hints for the model, so grading carries on when it is slow or down. "Unavailable"
+is a separate result so that "not checked" is never mistaken for "no mistakes found".
 """
 
 import threading
@@ -14,13 +10,14 @@ from typing import Callable, Protocol
 
 import httpx
 
-# Only these categories reach the model; style, punctuation, casing and whitespace rules are noise
-# for a beginner-level grader. Dropped matches stay in the stored findings (kept=False) for audit.
+# Style, punctuation and casing rules are noise when grading a beginner. Dropped matches are still
+# stored (kept=False) for audit.
 KEEP_CATEGORIES = {"TYPOS", "CONFUSIONS", "DIACRITICS", "GRAMMAR"}
 KEEP_PREFIXES = ("AGREEMENT_",)
 
-FAILURE_THRESHOLD = 3  # consecutive failures that open the breaker
-COOLDOWN_SECONDS = 60.0  # how long an open breaker skips the service
+# Without a breaker, every answer would wait out the full timeout while the service is down.
+FAILURE_THRESHOLD = 3
+COOLDOWN_SECONDS = 60.0
 
 
 class GrammarChecker(Protocol):
@@ -68,8 +65,8 @@ class LanguageToolClient:
                 return
             self._failures += 1
             if self._failures >= FAILURE_THRESHOLD:
-                # Keep the cooldown short and let one probe through afterwards; success closes it.
                 self._open_until = self._clock() + COOLDOWN_SECONDS
+                # After the cooldown, a single failure is enough to open it again.
                 self._failures = FAILURE_THRESHOLD - 1
 
     def check(self, text: str) -> dict:

@@ -11,6 +11,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from .. import db, rules
+from ..assessment.feedback import ItemFeedback
 from ..lexicon.verbs import VerbData
 from .compose import NeedsModel, NotEnoughMaterial, choose_items, save
 from .context import load_entries
@@ -142,8 +143,7 @@ def resolve(conn: sqlite3.Connection, assessment_id: int, now: datetime) -> None
         "SELECT stage, feedback_json, bank_entry_id FROM assessment_items WHERE assessment_id = ? ORDER BY id",
         (assessment_id,),
     ):
-        outcomes = [e["outcome"] for e in json.loads(item["feedback_json"])["evidence"]]
-        value = min(VALUE[o] for o in outcomes)
+        value = VALUE[ItemFeedback.model_validate_json(item["feedback_json"]).outcome]
         per_stage.setdefault(item["stage"], []).append(value)
         if value < 1 and item["bank_entry_id"]:
             missed.append(item["bank_entry_id"])

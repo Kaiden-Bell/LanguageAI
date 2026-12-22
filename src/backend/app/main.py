@@ -15,18 +15,17 @@ from .lexicon import bank
 from .lexicon.enrich import Enricher, reset_offline
 from .lexicon.sources import LexiconSources
 from .lexicon.verbs import VerbData
-from .routes_assessments import router as assessments_router
-from .routes_bank import router as bank_router
-from .routes_guided import router as guided_router
-from .curriculum import packs as content_packs
-from .curriculum import syllabus
-from .routes_settings import router as settings_router
-from .routes_boss import router as boss_router
-from .routes_recap import router as recap_router
-from .routes_auth import announce_bootstrap, bootstrap_owner, router as auth_router
-from .routes_progress import router as progress_router
-from .routes_sessions import router as sessions_router
-from .routes_system import router as system_router
+from .owner import announce_bootstrap, bootstrap_owner
+from .routes.assessments import router as assessments_router
+from .routes.auth import router as auth_router
+from .routes.bank import router as bank_router
+from .routes.boss import router as boss_router
+from .routes.progress import router as progress_router
+from .routes.recap import router as recap_router
+from .routes.sessions import router as sessions_router
+from .routes.settings import router as settings_router
+from .routes.system import router as system_router
+
 
 def create_app(
     settings: Settings | None = None,
@@ -78,8 +77,6 @@ def create_app(
     app.state.enricher = Enricher(settings.db_path, app.state.sources, app.state.verbs, inline=enrich_inline)
     app.state.grader = Grader(settings.db_path, app.state.model, app.state.grammar, settings.tz,
                               inline=not settings.background_grading)
-    # Guided-study lessons: the bundled packs plus any the owner added under <data dir>/packs.
-    app.state.packs = content_packs.load_all(syllabus.load(), [settings.data_dir / "packs"])
 
     app.include_router(auth_router)
     app.include_router(sessions_router)
@@ -90,7 +87,6 @@ def create_app(
     app.include_router(recap_router)
     app.include_router(boss_router)
     app.include_router(settings_router)
-    app.include_router(guided_router)
 
     @app.get("/api/health")
     def health():

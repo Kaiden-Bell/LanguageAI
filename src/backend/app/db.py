@@ -305,9 +305,7 @@ CREATE TABLE user_settings (
 );
 """
 
-# Guided study (docs/GUIDED_STUDY.md). A guided lesson is a study session tagged with its syllabus
-# unit; a unit quiz is an assessment tagged the same way. Unit progress is computed from these and
-# the evidence, never stored, so deleting a session or quiz needs no extra cleanup.
+# Guided study, since retired (docs/ROADMAP.md). The columns stay because past sessions and quizzes use them.
 SCHEMA_V10 = """
 ALTER TABLE study_sessions ADD COLUMN unit_id TEXT;
 ALTER TABLE assessments ADD COLUMN unit_id TEXT;

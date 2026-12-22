@@ -220,6 +220,13 @@ def test_a_small_bank_still_gets_a_quiz_but_never_a_padded_one(verbs):
     assert sum(i.item_type == "WRITE" for i in items) <= 1
 
 
+def test_a_quiz_asks_each_entry_only_once(verbs):
+    entries = [entry(i, v, pos="VERB", translation=f"to {v}", verbs=verbs) for i, v in enumerate(["hablar", "comer"], 1)]
+    items = choose_items(entries, n=8, focus="GRAMMAR", listening=False, allow_write=False,
+                         now=datetime(2026, 11, 13, tzinfo=timezone.utc), rng=random.Random(1))
+    assert sorted(i.entry.id for i in items) == [1, 2]
+
+
 def test_migration_v6_rebuilds_xp_events_without_losing_a_row(tmp_path):
     conn = db.connect(tmp_path / "m.db")
     for number, sql in enumerate(db.MIGRATIONS[:5], start=1):

@@ -276,12 +276,12 @@ def evaluate_backend(host, model, cases, runs, timeout, lt_url):
                 print(f"  {case['id']:<22} run {run}: FAILED {type(exc).__name__}: {exc}")
                 continue
             wall = time.monotonic() - start
-            outcomes = {e["concept_token"]: e["outcome"] for e in graded["evidence"]}
+            outcomes = {e.concept_token: e.outcome for e in graded.evidence}
             correct = {c: outcomes[c] in case["expected"][c] for c in case["concepts"]}
             record.update(
                 wall_seconds=round(wall, 3),
                 model_calls=client.calls,  # 2 means the first answer was invalid and the retry was needed
-                raw_content=json.dumps(graded, ensure_ascii=False),
+                raw_content=graded.to_json(),
                 outcomes=outcomes,
                 correct=correct,
                 error=None,

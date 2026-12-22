@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
+from .assessment.feedback import Evidence, Outcome
+
 ACTIVITY_TYPES = ("READING", "LISTENING", "WATCHING", "WRITING", "SPEAKING", "FLASHCARDS", "CLASS", "OTHER")
 
 # Control characters other than newline/tab are rejected rather than stored.
@@ -32,7 +34,7 @@ class StudySessionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     language_code: Literal["es"] = "es"
-    mode: Literal["SELF_STUDY", "GUIDED_STUDY"]
+    mode: Literal["SELF_STUDY"]
     activity_type: Literal["READING", "LISTENING", "WATCHING", "WRITING", "SPEAKING", "FLASHCARDS", "CLASS", "OTHER"]
     duration_minutes: int = Field(ge=1, le=1440, strict=True)
     context_text: _text(2000)
@@ -41,8 +43,6 @@ class StudySessionIn(BaseModel):
     # Multi-word terms to save as separate words only, without a phrase entry.
     words_only: list[_text(200)] = Field(default_factory=list, max_length=5)
     sentences: list[_text(300)] = Field(min_length=1, max_length=3)
-    # Guided study: the syllabus unit this lesson was for (curriculum/units.json).
-    unit_id: Annotated[str, StringConstraints(pattern=r"^u\d{2}$")] | None = None
 
     @field_validator("context_text")
     @classmethod
@@ -60,8 +60,6 @@ class StudySessionIn(BaseModel):
     def _words_only_are_terms(self):
         if not {normalize_token(w) for w in self.words_only} <= {normalize_token(t) for t in self.terms}:
             raise ValueError("words_only must list terms from this session")
-        if self.unit_id and self.mode != "GUIDED_STUDY":
-            raise ValueError("unit_id is only for guided study")
         return self
 
     @field_validator("terms")
@@ -75,7 +73,7 @@ class StudySessionIn(BaseModel):
 class StudySessionOut(BaseModel):
     id: int
     language_code: str
-    mode: str
+    mode: str  # GUIDED_STUDY on sessions logged before it was retired
     activity_type: str
     duration_minutes: int
     context_text: str
@@ -83,7 +81,6 @@ class StudySessionOut(BaseModel):
     sentences: list[str]
     created_at: str
     completed_at: str | None
-    unit_id: str | None = None
 
 
 class StudySessionPage(BaseModel):
@@ -204,19 +201,13 @@ class SubmitIn(BaseModel):
     answers: list[AnswerIn] = Field(min_length=1, max_length=10)
 
 
-class EvidenceOut(BaseModel):
-    concept_token: str
-    outcome: str
-    issue: str
-
-
 class AssessmentItemOut(BaseModel):
     id: int
     prompt: str
     concepts: list[str]
     response_text: str | None
     feedback: str | None
-    evidence: list[EvidenceOut]
+    evidence: list[Evidence]
     item_type: str = "WRITE"
     modality: str = "WRITING"
     skill: str = "WRITING"
@@ -227,7 +218,7 @@ class AssessmentItemOut(BaseModel):
     entry_id: int | None = None
     # Revealed once the item has been checked.
     answer: str | None = None
-    outcome: str | None = None
+    outcome: Outcome | None = None
     # Speaking questions, once answered: transcript, per-word and per-sound scores, timing
     # (practice/speaking.py). skipped: answered with "Skip", so not scored.
     speech: dict | None = None

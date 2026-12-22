@@ -1,7 +1,8 @@
 # Roadmap: from study log to study tool
 
-> **Status:** Released as **1.0.0** (Nov 15, 2026); see [CHANGELOG.md](../CHANGELOG.md). Phases 0–5 built (Nov 12, 2026). Provisional numbers (XP, thresholds, cooldown) are marked in `rules.py`.
-> **Last updated:** November 12, 2026
+> **Status:** Released as **1.0.0** (Nov 15, 2026); see [CHANGELOG.md](../CHANGELOG.md). Phases 0–5 built (Nov 12, 2026). Since 1.0: speaking practice (reading aloud), simpler self-directed study logging, quiz study periods and personal analytics. Guided study was retired (Dec 2026). Provisional numbers (XP, thresholds, cooldown) are marked in `rules.py`.
+> **Last updated:** December 22, 2026
+> **Backlog:** ideas and planned work live in [GitHub issues](https://github.com/Kaiden-Bell/LanguageAI/issues), not in this file.
 > **Replaces:** `LANGUAGE_AI_PRODUCT_ROADMAP.md` and `LEVEL2_RECAP_REVIEW_PLAN.md`. `MVP_DESIGN.md` remains the record of Level 1.
 
 ## Why this changed
@@ -76,7 +77,7 @@ Each entry shows:
   | `enrich.py` | Background worker |
   | `bank.py` | Entries |
 
-- `routes_bank.py`
+- `routes/bank.py`
 - migration V5 in `db.py`
 - `WordBank.tsx`
 - the lookup chip under each term in `NewSession.tsx`
@@ -161,7 +162,7 @@ The endpoint is `POST /api/assessments/{id}/answers`.
 
 ## Phase 4: Skill tracker (built)
 
-- Reading, Listening and Writing are each scored from their own evidence:
+- Reading, Listening, Writing and Speaking are each scored from their own evidence:
   - a recency-weighted mean of the last 30 answers
   - "Not yet assessed" below 8 answers
 - Vocabulary and Grammar show your weakest words and tenses.
@@ -182,26 +183,30 @@ The endpoint is `POST /api/assessments/{id}/answers`.
 - Without a Spanish voice, the listening stage is skipped and the result says so.
 - **Where the code is:**
   - `app/practice/boss.py`
-  - `routes_boss.py`
+  - `routes/boss.py`
   - migration V7 (`boss_attempts`, `boss_passes`)
   - `Boss.tsx`
 - `GET /api/progress` reports the rank held, not the rank reached by XP.
 
-## Guided study (built, Nov 13, 2026)
+## Guided study (retired, Dec 2026)
 
-An optional, research-ordered path: 48 units in four stages. Each pairs a lesson from a content pack with unit practice built from the learner's own words. Progress is computed from evidence and never stored. Design, the reasoning behind the order, and the content-pack format are in [GUIDED_STUDY.md](GUIDED_STUDY.md).
+Built Nov 13, 2026: an optional, research-ordered path of 48 units, each pairing a lesson from a content pack (*¡Chévere!*, CC BY 4.0) with unit practice built from the learner's own words. Lesson audio (Nov 15, 2026) let each Spanish line of a lesson be heard in the browser voice.
 
-- The bundled pack is *¡Chévere!* (CC BY 4.0). It covers 35 units; the commands, subjunctive and hypothetical units still need lessons.
-- Owners can add packs under `<data dir>/packs`.
-- Migration V10 tags study sessions and quizzes with `unit_id`.
-- Embeddings were considered for matching sessions to a textbook and deferred. Matching on lemmas and tenses needs no model. If embeddings are added later, they go through Ollama `/api/embed`, so the app image does not grow.
+**Retired.** The interface went first ([#16](https://github.com/Kaiden-Bell/LanguageAI/pull/16)); the lessons, curriculum and unit quizzes followed.
+
+- Past guided sessions keep their data and still show in History as "Guided study". Migration V10's `unit_id` columns stay, so no migration is needed.
+- New sessions are self-study only.
+- The code and lessons can be restored from the [`v1.0.0` tag](https://github.com/Kaiden-Bell/LanguageAI/tree/v1.0.0).
+- The design, the reasoning behind the unit order and the content-pack format are kept in [GUIDED_STUDY.md at 1.0.0](https://github.com/Kaiden-Bell/LanguageAI/blob/v1.0.0/docs/GUIDED_STUDY.md).
 
 ## Not built yet
 
+Items link their issue where one exists; see the [issue list](https://github.com/Kaiden-Bell/LanguageAI/issues) for the rest.
+
 - Speaking beyond reading aloud: see "Speaking module" below.
-- Server-side text-to-speech: planned for 1.1, see below.
-- Editing study sessions.
-- Picking the reading (verb vs noun) of an ambiguous single word from the Words page.
+- Server-side text-to-speech ([#2](https://github.com/Kaiden-Bell/LanguageAI/issues/2)): planned for 1.1, see below.
+- Editing study sessions ([#3](https://github.com/Kaiden-Bell/LanguageAI/issues/3)).
+- Picking the reading (verb vs noun) of an ambiguous single word from the Words page ([#6](https://github.com/Kaiden-Bell/LanguageAI/issues/6)).
 
 ## Deleting a study session (built, Nov 13, 2026)
 
@@ -246,13 +251,9 @@ Deleting and then logging the same session again can't earn its XP twice. The en
 - A theme is unlocked by the held rank (boss passed or grandfathered).
 - The server refuses a locked theme and falls back to the default if the rank is lost (Reset all data).
 
-## Lesson audio (built for 1.0, Nov 15, 2026)
-
-Each Spanish line of a guided lesson (dialogue, vocabulary, table cells, examples) has a ▶ button, and any selected text can be heard with "Hear". It uses the browser voice from `speech.ts`, the one listening questions use. Lessons mix English and Spanish, so `spanishText.ts` decides which lines are Spanish and strips speaker labels and English glosses before speaking. The decision is a heuristic, tuned on all 172 sections of the bundled pack.
-
 ## Next: 1.1, a self-hosted Spanish voice
 
-For browsers with no Spanish voice. It would serve both lessons and listening questions.
+For browsers with no Spanish voice. It would serve listening questions.
 
 - **Engine.** [Piper](https://github.com/OHF-Voice/piper1-gpl) runs in an optional `piper` compose profile, as its own container like Ollama. The engine is GPL-3.0, and the old MIT `rhasspy/piper` repo is archived.
 - **Voice.** `es_ES-davefx-medium` (CC0, about 60 MB). The other Spanish voices on file:
@@ -288,7 +289,7 @@ The learner reads a real example sentence aloud. The sentence is known, so every
 - **Where it shows up.**
   - Settings › Speaking questions (off by default), with a microphone check.
   - A Speaking quiz focus. Mixed quizzes include reading aloud once speaking is on.
-  - Warm-ups, unit quizzes and boss battles never ask to speak, for now.
+  - Warm-ups and boss battles never ask to speak, for now.
 - Browsers allow the microphone only on HTTPS or localhost. Elsewhere the client says so and asks for no speaking questions.
 
 ### Next for speaking
@@ -302,3 +303,20 @@ The learner reads a real example sentence aloud. The sentence is known, so every
    - Prefer sentences that contain them.
    - Show "sounds to work on" in the recap.
 4. Tune the thresholds on real `speech_attempts` data, with an eval set like `eval/grading/`.
+
+## Self-directed study (built, Dec 2026)
+
+Logging was simplified, and quizzes can focus on recent study ([#16](https://github.com/Kaiden-Bell/LanguageAI/pull/16)).
+
+- The study form opens with Speaking selected and asks for one word or phrase and one sentence. Learners can add up to five terms and three sentences.
+- **Study period.** A quiz can prioritise entries logged in the last 7, 14 or 30 days, using each entry's most recent logged encounter. Older review words fill any remaining places. All time stays the default.
+
+## Personal analytics (built, Dec 2026)
+
+The Dashboard links to an Analytics page ([#17](https://github.com/Kaiden-Bell/LanguageAI/pull/17)). `GET /api/progress/analytics?period=7d|30d|all` is read-only and needs no migration.
+
+- **Totals:** XP earned, minutes logged, session count and average session length.
+- **Trends:** daily bars for 7 or 30 days, monthly bars for all time. Both charts share a selected date and work by pointer, touch and keyboard.
+- **Days:** XP is placed on the local day stored with each award, and a session goes on the same day as its award, so both charts agree after a timezone change.
+- **Rank history:** lifetime milestones with recorded promotion dates. Grandfathered ranks show no date, because their pass records the migration time.
+- Study time counts only the minutes learners log. The app never tracks time spent browsing.

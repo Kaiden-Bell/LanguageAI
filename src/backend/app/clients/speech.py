@@ -1,7 +1,7 @@
-"""Speech sidecar client (src/speech): what was said, how each sound was said, and speech timing.
+"""Speech sidecar client (src/speech).
 
-Optional, like the model: when it is down there are no speaking questions, and a recording that
-cannot be analysed leaves its question unanswered so the learner can try again.
+Optional: without it there are no speaking questions. A recording that can't be analysed leaves its
+question unanswered, so the learner can try again.
 """
 
 from typing import Protocol
@@ -10,16 +10,16 @@ import httpx
 
 
 class SpeechUnavailable(Exception):
-    """The speech service could not be reached, timed out or failed. Messages reach the learner."""
+    """Messages reach the learner."""
 
 
 class BadRecording(Exception):
-    """The service could not use the recording (unreadable, too long, too large). Messages reach the learner."""
+    """The recording is at fault, not the service, so recording again can help. Messages reach the learner."""
 
 
 class SpeechService(Protocol):
     def analyze(self, audio: bytes, mime: str, text: str | None) -> dict:
-        """The sidecar's analysis (src/speech/engine.py). Raises SpeechUnavailable or BadRecording."""
+        """Raises SpeechUnavailable or BadRecording. Result shape: src/speech/engine.py."""
         ...
 
     def status(self) -> str:

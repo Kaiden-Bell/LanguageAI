@@ -1,9 +1,9 @@
 # Language AI — Level 1 MVP Design
 
-**Status:** Draft v0.1  
+**Status:** Record of the Level 1 design, as built. Current direction: `docs/ROADMAP.md`.  
 **Project type:** Open-source, self-hosted language-learning web application  
 **Primary language for MVP:** Spanish  
-**Last updated:** 2026-11-05
+**Last updated:** 2026-12-22
 
 ## 1. Purpose
 
@@ -207,7 +207,7 @@ Rules:
 1. **Setup/Login:** one-time credential enrollment or generated unique bootstrap credential; mandatory password change; normal login afterward.
 2. **Dashboard:** current rank, XP bar/next threshold, streak, recent sessions, and quick actions.
 3. **New Session:** study mode, activity type, duration, context, target terms, sentences, save confirmation.
-4. **History:** list/details of prior study logs. Listing completed assessments is post-MVP (`docs/backlog-learning.md`, §1).
+4. **History:** list/details of prior study logs. Listing completed assessments was post-MVP; the Quiz page now lists recent quizzes.
 5. **Quick Assessment:** generated questions, typed answers, submit, feedback, earned XP.
 
 Keep the UI responsive for laptop and phone browsers; no native app is needed.
@@ -245,7 +245,7 @@ Keep the UI responsive for laptop and phone browsers; no native app is needed.
      - **Decided (XP accuracy, 2026-11-06):** accept about one wrongly paid answer in ~74 for Level 1. Grading is not repeatable even at temperature 0, and the known false-pass rate is documented here rather than reduced by double grading (which roughly doubles the wait). Revisit in Level 2 if real use shows a problem.
      - **Idle-machine re-run (2026-11-06, load 0.2, same command):** error detection 94.4%, false-error rate 0%, adversarial 100% (injection case PARTIAL in all 3 runs), schema validity 100% with no retries, 0 request failures. The only 2 non-matching gradings were MISS where PARTIAL was expected (pay 0 XP); **0 wrongly paid in 72**. **Latency is unchanged: p50 12.3 s, p95 24.1 s**, so the earlier numbers were not caused by load. The first run of each case is slowest (cold prompt cache, ~20-30 s), later runs ~8-17 s. **Decided:** the ≤ 15 s bar is a known miss for Level 1 (about 40 s for a 3-question quiz on this host); the UI must show a clear "grading…" state. Revisit with a smaller model or concurrent per-question grading in Level 2.
   2. **Compose drills (2026-11-06), partly done.** Run on the live compose stack after a consistent SQLite backup. With LanguageTool stopped, then Ollama also stopped, the app stayed `healthy` with 0 restarts, `/api/health` returned 200, and `/api/system/status` still returned 401 to anonymous requests. After restarting both sidecars and force-recreating the app container, it came back healthy, the row counts in `users`, `study_sessions`, `assessments` and `xp_events` were unchanged, and the model was still in the `ollama-models` volume. **Not re-verified under compose:** the authenticated degraded behaviour (status `degraded`/`down`, "Quizzes unavailable", grading stays `SUBMITTED`), because the drill had no login. Those paths were drilled against local processes and are covered by the backend tests; repeat them once through the browser before release.
-  3. ~~History should list completed quizzes (§9).~~ Moved to post-MVP (`docs/backlog-learning.md`, §1).
+  3. ~~History should list completed quizzes (§9).~~ Moved to post-MVP; built later on the Quiz page.
   4. **Decided (2026-11-06):** the dashboard keeps "Not yet assessed" for Writing. The progress API returns no per-skill data, and per-skill results are Level 2 analytics (§12), so Level 1 does not add them. The wording is intentional, not a bug.
 
 **Milestone E — Release check — in progress (2026-11-06).** Test full user journey offline, restart persistence, poor model output, malformed JSON, authentication protection, and basic mobile layout. Write an installation guide and sample configuration.
@@ -259,26 +259,21 @@ A new user can start one compose project, sign in securely, record a study sessi
 
 ## 12. Future backlog (not Level 1 commitments)
 
-Detailed notes for the learning features are in `docs/backlog-learning.md`: quiz history, corrected sentences and example sentences in feedback, per-word tense tables (after a vocabulary bank), and editing or deleting study sessions (which needs an XP rule first). Scene theming is in `docs/backlog-scenes.md`.
-
-The order of post-MVP work is set in `docs/LANGUAGE_AI_PRODUCT_ROADMAP.md` §13. The first Level 2 milestones are Daily Recap and Daily Review, started after the Level 1 release. The lists below are the original backlog and do not set an order.
+Post-MVP work is now tracked in `docs/ROADMAP.md` and in GitHub issues. The lists below are the original Level 1 backlog, kept as a record; they do not set an order.
 
 - **Level 2:** LanguageTool/model disagreement detection and review (a checker signal and agreement flag on `concept_evidence`); concept-by-modality analytics; exposure vs assisted/independent assessment; targeted review; spaced repetition/Anki export; more refined HIT/PARTIAL/MISS feedback; textbook curriculum ingestion.
 - **Later:** Placement assessments; boss battles with reusable randomized scenarios and defined rubrics; controlled promotion attempts; remediation paths; speech/listening interaction; hesitation tracking with accessibility safeguards; advanced CEFR-aligned profiles; other languages; optional multi-user capabilities.
 
-**Scope rule:** New ideas go into this backlog first. They enter Level 1 only if they are required to make the study → assessment → feedback → progress loop work.
+**Scope rule (Level 1):** New ideas went into this backlog first. They entered Level 1 only if they were required to make the study → assessment → feedback → progress loop work.
 
-## 13. Open decisions (safe to defer until implementation)
+## 13. Decisions taken
 
-- Which small local model and inference runtime perform acceptably on the actual host?
-- Are model weights packaged in the released image or provisioned once into a volume?
-- What XP constants, rank thresholds, and streak caps feel reasonable after testing?
-- What is the lowest-friction secure first-run bootstrap flow?
-- Which fixed quiz formats give the most dependable feedback from the chosen model?
-- How should LanguageTool/Qwen disagreement be detected and handled (post-MVP)? Level 1 stores raw matches and keeps the model's outcome.
-- What is the LanguageTool image size and RAM cost on the homelab? (LanguageTool runs as its own compose service, so the same-container question no longer applies.)
-- Qwen2.5:7b is the chosen model for Level 1 (see the eval results). Pairing it with LanguageTool is in place. A separate source-of-truth check is not part of Level 1 and is deferred to Level 2 (§12).
+Each question this section left open while Level 1 was built now has an answer or a home:
 
-These decisions should not block work on the Docker shell, frontend, storage, or session forms.
-
-
+- **Model and runtime:** `qwen2.5:7b` on Ollama, chosen from the grading eval (§11, `eval/grading/`).
+- **Model weights:** pulled once into the `ollama-models` volume (`ollama pull`), not shipped in the image.
+- **First-run sign-in:** the first start prints a one-time password for the `owner` account in the logs, and the first sign-in forces a new password (README, "Install").
+- **Quiz formats:** superseded by Level 2. Code now builds and checks every question type, and the model grades free writing only (`docs/ROADMAP.md`, "Decisions").
+- **LanguageTool:** runs as its own compose service. It uses about 650 MB of RAM at idle, and its image is about 1.2 GB (README, "What you need").
+- **LanguageTool/model disagreement:** not built. LanguageTool stays advisory: its raw matches are stored and the model's outcome is kept.
+- **XP constants, rank thresholds and streak caps:** set in `src/backend/app/rules.py`. They are still marked provisional there, and are tuned from real use rather than decided here.

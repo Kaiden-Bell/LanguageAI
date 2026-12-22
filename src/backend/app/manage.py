@@ -10,7 +10,7 @@ import sys
 
 from . import db
 from .config import Settings
-from .routes_auth import OWNER_USERNAME
+from .owner import OWNER_USERNAME
 from .security import hash_password
 
 

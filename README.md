@@ -148,14 +148,9 @@ src.backup(dst); dst.close()"
 docker compose cp languageai:/tmp/backup.db ./languageai-backup.db
 ```
 
-## Lesson content
-
-The bundled guided-study lessons come from *¡Chévere! Introductory Spanish I & II* by Erica Brown, Alejandra Escudero, María Cristina Montoya and Elizabeth Small, © Lumen Learning, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They were converted to Markdown and excerpted, and images, audio, video and exercises were removed. A few sections adapt CC BY-SA text; see `src/backend/content/packs/chevere/ATTRIBUTION.md`. The lesson content is licensed separately from the code.
-
 ## Licence
 
 - **The code** is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you run a modified version for other people over a network, you must offer them its source.
-- **The bundled lessons** are CC BY 4.0, apart from the CC BY-SA sections listed in their `ATTRIBUTION.md` (see [Lesson content](#lesson-content)).
 - **The verb tables** (`verbs.db`) are generated at build time from [verbecc](https://github.com/bretttolbert/verbecc) (LGPL-3.0). verbecc itself is not shipped in the image.
 - **Looked-up meanings and examples** keep their sources' terms: Wiktionary (CC BY-SA 4.0), Tatoeba (CC BY 2.0 FR) and MyMemory. Each word page credits them.
 
@@ -169,12 +164,12 @@ cd src/speech && python3.12 -m venv .venv && .venv/bin/pip install -r requiremen
 cd src/frontend/spanish-ranked && npm ci && npm run dev
 ```
 
-Grading quality is measured with `eval/grading/run_grading_eval.py`; see [eval/grading/README.md](eval/grading/README.md). The roadmap is in [docs/ROADMAP.md](docs/ROADMAP.md); smaller ideas live in [docs/backlog-learning.md](docs/backlog-learning.md) and [docs/backlog-scenes.md](docs/backlog-scenes.md).
+Grading quality is measured with `eval/grading/run_grading_eval.py`; see [eval/grading/README.md](eval/grading/README.md). The roadmap is in [docs/ROADMAP.md](docs/ROADMAP.md); ideas and planned work are tracked in [GitHub issues](https://github.com/Kaiden-Bell/LanguageAI/issues).
 
 ## Known limitations
 
 - Free-sentence grading by the model is not perfectly repeatable: in testing, about 1 answer in 74 was paid XP it should not have been. Rank is an activity rank, not a proficiency claim.
 - Grading free sentences is slow on CPU-only hosts (see above). It runs in the background, so you can keep using the app meanwhile.
 - One owner account only. Study sessions can be deleted but not edited.
-- Listening questions and lesson audio need a Spanish voice in your browser. A self-hosted voice is planned for 1.1.
+- Listening questions need a Spanish voice in your browser. A self-hosted voice is planned for 1.1.
 - Speaking is assessed by reading aloud only, so far. Its scoring thresholds are a first guess, to be tuned on real recordings. Spoken free answers are planned (see [ROADMAP.md](docs/ROADMAP.md)).

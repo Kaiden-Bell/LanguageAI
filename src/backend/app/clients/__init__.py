@@ -1,1 +1,1 @@
-"""Clients for the sidecar services. Each is a small port so tests can inject fakes (MVP_DESIGN.md §5)."""
+"""Each service sits behind a small Protocol so tests can inject fakes (MVP_DESIGN.md §5)."""

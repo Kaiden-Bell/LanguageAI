@@ -11,8 +11,6 @@ export type StudySession = {
   sentences: string[]
   created_at: string
   completed_at: string | null
-  /** Guided study: the syllabus unit this lesson was for. */
-  unit_id?: string | null
 }
 
 export type Award = { base_xp: number; multiplier: number; awarded_xp: number; capped: boolean }

@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from app import db
 from app.main import create_app
-from app.routes_auth import bootstrap_owner
+from app.owner import bootstrap_owner
 from app.security import verify_password
 
 from conftest import BOOTSTRAP_PASSWORD, NEW_PASSWORD, set_owner_password, sign_in

@@ -10,6 +10,7 @@ Three measures, all shown to the learner:
 The thresholds are a first guess, to be tuned on real recordings (speech_attempts keeps them).
 """
 
+from ..assessment.feedback import Evidence, ItemFeedback
 from . import check
 
 # The target words (the word or phrase being practised) decide the concept's outcome.
@@ -56,8 +57,8 @@ def _weak_phones(word: dict, limit: int = 2) -> list[str]:
     return list(dict.fromkeys(p["ipa"] for p in phones))[:limit]
 
 
-def score_read_aloud(expected: str, token: str, targets: list[str], analysis: dict) -> dict:
-    """{"feedback", "evidence", "answer", "speech"}: the evaluate() shape plus the details to show.
+def score_read_aloud(expected: str, token: str, targets: list[str], analysis: dict) -> ItemFeedback:
+    """The outcome and feedback, plus the measurements to show (ItemFeedback.speech).
     targets: the sentence's words (normalized tokens) that belong to the concept being practised."""
     transcript = analysis.get("transcript") or ""
     accuracy = round(check.word_overlap(transcript, expected), 3)
@@ -81,11 +82,11 @@ def score_read_aloud(expected: str, token: str, targets: list[str], analysis: di
     else:
         outcome, issue = "MISS", "pronunciation" if accuracy >= PARTIAL_ACCURACY else "words"
 
-    return {
-        "feedback": _feedback(outcome, expected, transcript, accuracy, words, target_words),
-        "evidence": [{"concept_token": token, "outcome": outcome, "issue": issue}],
-        "answer": expected,
-        "speech": {
+    return ItemFeedback(
+        feedback=_feedback(outcome, expected, transcript, accuracy, words, target_words),
+        evidence=[Evidence(concept_token=token, outcome=outcome, issue=issue)],
+        answer=expected,
+        speech={
             "transcript": transcript,
             "accuracy": accuracy,
             "score": pron.get("prob"),
@@ -97,7 +98,7 @@ def score_read_aloud(expected: str, token: str, targets: list[str], analysis: di
             "duration_ms": analysis.get("duration_ms"),
             "issues": pron.get("issues") or [],
         },
-    }
+    )
 
 
 def _feedback(outcome: str, expected: str, transcript: str, accuracy: float, words: list[dict],
@@ -139,9 +140,9 @@ def _list(items: list[str]) -> str:
     return quoted[0] if len(quoted) == 1 else ", ".join(quoted[:-1]) + f" and {quoted[-1]}"
 
 
-def attempt_row(analysis: dict, scored: dict) -> dict:
+def attempt_row(analysis: dict, scored: ItemFeedback) -> dict:
     """Columns for speech_attempts: the measurements, without the audio."""
-    speech, timing = scored["speech"], analysis.get("timing") or {}
+    speech, timing = scored.speech, analysis.get("timing") or {}
     phones = [{"word": w["text"], "ipa": p["ipa"], "prob": p["prob"]}
               for w in speech["words"] for p in w.get("phones") or []]
     return {
