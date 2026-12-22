@@ -1,6 +1,3 @@
-import logging
-import secrets
-import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -11,8 +8,6 @@ from .deps import SESSION_COOKIE, CurrentUser, current_user, get_db
 from .security import DUMMY_HASH, hash_password, hash_token, new_token, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
-
-OWNER_USERNAME = "owner"
 
 
 class LoginIn(BaseModel):
@@ -31,28 +26,6 @@ def user_payload(user: CurrentUser) -> dict:
         "must_change_password": user.must_change_password,
         "csrf_token": user.csrf_token,
     }
-
-
-def bootstrap_owner(conn: sqlite3.Connection) -> str | None:
-    """On first run, create the owner with a random one-time password and return it."""
-    if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
-        return None
-    password = secrets.token_urlsafe(16)
-    with conn:
-        conn.execute(
-            "INSERT INTO users (username, password_hash) VALUES (?, ?)",
-            (OWNER_USERNAME, hash_password(password)),
-        )
-    return password
-
-
-def announce_bootstrap(password: str) -> None:
-    logging.getLogger("uvicorn.error").warning(
-        "\n=== First run: sign in as '%s' with password '%s' ===\n"
-        "You will be asked to change it immediately. This is shown only once.",
-        OWNER_USERNAME,
-        password,
-    )
 
 
 @router.post("/login")

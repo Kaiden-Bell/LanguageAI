@@ -15,12 +15,13 @@ from .lexicon import bank
 from .lexicon.enrich import Enricher, reset_offline
 from .lexicon.sources import LexiconSources
 from .lexicon.verbs import VerbData
+from .owner import announce_bootstrap, bootstrap_owner
 from .routes_assessments import router as assessments_router
 from .routes_bank import router as bank_router
 from .routes_settings import router as settings_router
 from .routes_boss import router as boss_router
 from .routes_recap import router as recap_router
-from .routes_auth import announce_bootstrap, bootstrap_owner, router as auth_router
+from .routes_auth import router as auth_router
 from .routes_progress import router as progress_router
 from .routes_sessions import router as sessions_router
 from .routes_system import router as system_router
