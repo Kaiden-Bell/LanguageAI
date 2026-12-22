@@ -208,7 +208,10 @@ def grade_assessment(
 
 
 def _finalize(conn: sqlite3.Connection, user_id: int, assessment_id: int, tz: ZoneInfo, now: datetime) -> None:
-    """Evidence, status change and XP award: all or nothing."""
+    """Evidence, status change and XP award: all or nothing.
+
+    The helpers below only run inside this transaction, so none of them commits.
+    """
     items = conn.execute(
         "SELECT id, expected_criteria_json, feedback_json, modality, bank_entry_id FROM assessment_items"
         " WHERE assessment_id = ? ORDER BY id",
@@ -216,39 +219,60 @@ def _finalize(conn: sqlite3.Connection, user_id: int, assessment_id: int, tz: Zo
     ).fetchall()
     kind = conn.execute("SELECT kind FROM assessments WHERE id = ?", (assessment_id,)).fetchone()["kind"]
     with conn:
-        moved = conn.execute(
-            "UPDATE assessments SET status = 'GRADED', graded_at = ?, grading_error = NULL"
-            " WHERE id = ? AND user_id = ? AND status = 'SUBMITTED'",
-            (db.utc_timestamp(now), assessment_id, user_id),
-        ).rowcount
-        if moved != 1:
-            raise _AlreadyGraded
+        _mark_graded(conn, user_id, assessment_id, now)
         correct = 0
         for item in items:
-            ids = {c["token"]: c["id"] for c in json.loads(item["expected_criteria_json"])["concepts"]}
             feedback = ItemFeedback.model_validate_json(item["feedback_json"])
-            for record in feedback.evidence:
-                conn.execute(
-                    "INSERT INTO concept_evidence (concept_id, assessment_item_id, modality, evidence_type,"
-                    " outcome, assistance_level) VALUES (?, ?, ?, 'ASSESSMENT', ?, 'UNKNOWN')",
-                    (ids[record.concept_token], item["id"], item["modality"], record.outcome),
-                )
-            if feedback.outcome is None:
-                continue  # a skipped speaking question: not correct, and the word's schedule stays put
-            correct += feedback.correct
-            if item["bank_entry_id"]:
+            _save_evidence(conn, item, feedback)
+            # No outcome is a skipped speaking question: not correct, and the word's schedule stays put.
+            if feedback.outcome and item["bank_entry_id"]:
                 schedule(conn, item["bank_entry_id"], feedback.outcome, now)
-        repeat = conn.execute(
-            "SELECT 1 FROM assessments WHERE user_id = ? AND id != ? AND status = 'GRADED'"
-            " AND fingerprint = (SELECT fingerprint FROM assessments WHERE id = ?)",
-            (user_id, assessment_id, assessment_id),
-        ).fetchone()
-        source, base_xp = xp_for(conn, user_id, assessment_id, kind, correct, len(items), now, tz)
-        progression.award_xp(conn, user_id, source, assessment_id, 0 if repeat else base_xp, now, tz)
+            correct += feedback.correct
+        _award_xp(conn, user_id, assessment_id, kind, correct, len(items), now, tz)
         if kind == "BOSS":
             from ..practice import boss  # late import: boss builds on compose, which builds on grading's peers
 
             boss.resolve(conn, assessment_id, now)
+
+
+def _mark_graded(conn: sqlite3.Connection, user_id: int, assessment_id: int, now: datetime) -> None:
+    """SUBMITTED -> GRADED. Raises _AlreadyGraded if another request got there first."""
+    moved = conn.execute(
+        "UPDATE assessments SET status = 'GRADED', graded_at = ?, grading_error = NULL"
+        " WHERE id = ? AND user_id = ? AND status = 'SUBMITTED'",
+        (db.utc_timestamp(now), assessment_id, user_id),
+    ).rowcount
+    if moved != 1:
+        raise _AlreadyGraded
+
+
+def _save_evidence(conn: sqlite3.Connection, item: sqlite3.Row, feedback: ItemFeedback) -> None:
+    """One concept_evidence row per target concept of the question."""
+    ids = {c["token"]: c["id"] for c in json.loads(item["expected_criteria_json"])["concepts"]}
+    for record in feedback.evidence:
+        conn.execute(
+            "INSERT INTO concept_evidence (concept_id, assessment_item_id, modality, evidence_type,"
+            " outcome, assistance_level) VALUES (?, ?, ?, 'ASSESSMENT', ?, 'UNKNOWN')",
+            (ids[record.concept_token], item["id"], item["modality"], record.outcome),
+        )
+
+
+def _is_repeat(conn: sqlite3.Connection, user_id: int, assessment_id: int) -> bool:
+    """The same questions with the same answers were already graded in another quiz."""
+    return conn.execute(
+        "SELECT 1 FROM assessments WHERE user_id = ? AND id != ? AND status = 'GRADED'"
+        " AND fingerprint = (SELECT fingerprint FROM assessments WHERE id = ?)",
+        (user_id, assessment_id, assessment_id),
+    ).fetchone() is not None
+
+
+def _award_xp(conn: sqlite3.Connection, user_id: int, assessment_id: int, kind: str, correct: int, total: int,
+              now: datetime, tz: ZoneInfo) -> None:
+    """Record the quiz's award. A repeat is recorded with 0 XP, so it still counts toward the streak."""
+    source, base_xp = xp_for(conn, user_id, assessment_id, kind, correct, total, now, tz)
+    if _is_repeat(conn, user_id, assessment_id):
+        base_xp = 0
+    progression.award_xp(conn, user_id, source, assessment_id, base_xp, now, tz)
 
 
 def xp_source(kind: str) -> str:
