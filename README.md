@@ -43,7 +43,7 @@ The image is about 3 GB. Each recording takes about 2 s to score.
 
 Then turn on **Speaking questions** in Settings and use the microphone check there.
 
-**Browsers only allow the microphone on HTTPS or on localhost.** At <http://127.0.0.1:8000> it works. At a plain-http LAN or VPN address it does not: the app then leaves speaking questions out and says why. For a Tailscale address, `tailscale serve --bg 8000` gives the app an HTTPS name on your tailnet; set `LANGUAGEAI_SECURE_COOKIES=1` when you use it.
+**Browsers only allow the microphone on HTTPS or on localhost.** At <http://127.0.0.1:8000> it works. At a plain-http LAN or VPN address it does not: the app then leaves speaking questions out and says why. For a Tailscale address, `tailscale serve --bg 8000` gives the app an HTTPS name on your tailnet. Use `--https=8443` if something else already holds port 443. Then keep `LANGUAGEAI_BIND_ADDR=127.0.0.1`, which is where `tailscale serve` forwards to, and set `LANGUAGEAI_SECURE_COOKIES=1`.
 
 ## Using it
 
@@ -102,6 +102,7 @@ Set these in `.env` (see [.env.example](.env.example)).
 | --- | --- | --- |
 | `LANGUAGEAI_BIND_ADDR` | `127.0.0.1` | Address the UI is published on. |
 | `LANGUAGEAI_TIMEZONE` | `UTC` | Where a day ends, for streaks and daily caps. |
+| `LANGUAGEAI_SECURE_COOKIES` | `0` | `1` when the app is served over HTTPS. |
 | `LANGUAGEAI_OLLAMA_URL` | `http://ollama:11434` | Model server. |
 | `LANGUAGEAI_LANGUAGETOOL_URL` | `http://languagetool:8010` | Grammar checker. |
 | `LANGUAGEAI_MODEL` | `qwen2.5:7b` | Model name in Ollama. |
@@ -110,7 +111,7 @@ Set these in `.env` (see [.env.example](.env.example)).
 | `LANGUAGEAI_ONLINE_LOOKUPS` | `1` | Look up word meanings and examples online. `0` turns it off. |
 | `LANGUAGEAI_LOOKUP_CONTACT` | empty | Your URL or email, added to the User-Agent of lookups as Wikimedia asks. Optional. |
 
-Also available to the app but not wired through compose: `LANGUAGEAI_SECURE_COOKIES=1` (set it if you serve over HTTPS), `LANGUAGEAI_SESSION_TTL_HOURS` (default 168), `LANGUAGEAI_LANGUAGETOOL_TIMEOUT` (3 s), `LANGUAGEAI_MODEL_TIMEOUT` (120 s) and `LANGUAGEAI_SPEECH_TIMEOUT` (30 s). A different Whisper model is a rebuild: `docker compose build --build-arg WHISPER_MODEL=medium speech`.
+Also available to the app but not wired through compose: `LANGUAGEAI_SESSION_TTL_HOURS` (default 168), `LANGUAGEAI_LANGUAGETOOL_TIMEOUT` (3 s), `LANGUAGEAI_MODEL_TIMEOUT` (120 s) and `LANGUAGEAI_SPEECH_TIMEOUT` (30 s). A different Whisper model is a rebuild: `docker compose build --build-arg WHISPER_MODEL=medium speech`.
 
 ## Online lookups
 

@@ -8,6 +8,8 @@ services:
     environment:
       # Where a "day" ends for streaks and daily XP caps; set once in .env (IANA name, e.g. America/Chicago).
       LANGUAGEAI_TIMEZONE: ${LANGUAGEAI_TIMEZONE:-UTC}
+      # 1 when the app is reached over HTTPS (a reverse proxy, or `tailscale serve`).
+      LANGUAGEAI_SECURE_COOKIES: ${LANGUAGEAI_SECURE_COOKIES:-0}
       # Sidecars are reached by URL on the internal network. Override to point at services elsewhere
       # (for example an Ollama already running on the host: http://host.docker.internal:11434).
       LANGUAGEAI_LANGUAGETOOL_URL: ${LANGUAGEAI_LANGUAGETOOL_URL:-http://languagetool:8010}
