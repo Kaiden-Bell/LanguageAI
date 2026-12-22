@@ -190,9 +190,12 @@ class CreateAssessmentIn(BaseModel):
     period_days: Literal[7, 14, 30] | None = None
     # MIXED: varied questions, at most one free sentence. SENTENCES: free sentences only (the model
     # grades them). The others practise one skill.
-    focus: Literal["MIXED", "SENTENCES", "READING", "LISTENING", "WRITING", "VOCABULARY", "GRAMMAR"] = "MIXED"
+    focus: Literal["MIXED", "SENTENCES", "READING", "LISTENING", "WRITING", "VOCABULARY", "GRAMMAR", "SPEAKING"] = "MIXED"
     # False when the browser has no Spanish voice: no listening questions then.
     listening: bool = True
+    # False when the browser can't record (no microphone API, or not a secure context): no speaking
+    # questions then, even with speaking turned on in Settings.
+    speaking: bool = True
 
 
 class SubmitIn(BaseModel):
@@ -225,6 +228,10 @@ class AssessmentItemOut(BaseModel):
     # Revealed once the item has been checked.
     answer: str | None = None
     outcome: str | None = None
+    # Speaking questions, once answered: transcript, per-word and per-sound scores, timing
+    # (practice/speaking.py). skipped: answered with "Skip", so not scored.
+    speech: dict | None = None
+    skipped: bool = False
 
 
 class AssessmentOut(BaseModel):
@@ -267,4 +274,5 @@ class SystemStatus(BaseModel):
     database: str
     languagetool: str
     model: str
+    speech: str = "down"
     checked_at: str

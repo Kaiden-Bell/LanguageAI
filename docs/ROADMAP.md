@@ -165,7 +165,7 @@ The endpoint is `POST /api/assessments/{id}/answers`.
   - a recency-weighted mean of the last 30 answers
   - "Not yet assessed" below 8 answers
 - Vocabulary and Grammar show your weakest words and tenses.
-- Speaking stays "Not yet assessed". No CEFR level is claimed.
+- Speaking was "Not yet assessed" until the speaking module (below) gave it questions. No CEFR level is claimed.
 
 ## Phase 5: Boss battles (built)
 
@@ -198,7 +198,7 @@ An optional, research-ordered path: 48 units in four stages. Each pairs a lesson
 
 ## Not built yet
 
-- Speaking, with no microphone input. Speaking stays "Not yet assessed".
+- Speaking beyond reading aloud: see "Speaking module" below.
 - Server-side text-to-speech: planned for 1.1, see below.
 - Editing study sessions.
 - Picking the reading (verb vs noun) of an ambiguous single word from the Words page.
@@ -265,3 +265,40 @@ For browsers with no Spanish voice. It would serve both lessons and listening qu
   - Add `GET /api/tts?text=…`, signed-in only and length-capped. It caches the audio under `<data dir>/tts/`, keyed by a hash of the voice and text.
   - It returns 503 when Piper is down, so the app degrades the way it does without the model.
 - **Frontend.** `speech.ts` gains a server source, used when the browser has no Spanish voice or when the learner picks it in Settings. With it, listening questions work in every browser.
+
+## Speaking module, slice 1: read aloud (built)
+
+The learner reads a real example sentence aloud. The sentence is known, so every sound can be checked against it.
+
+- **Speech service.** It lives in `src/speech` and runs in the optional `speech` compose profile. It needs CPU only, no PyTorch, and works offline: the models are baked into the image. `POST /v1/analyze` takes the recording and the expected sentence and runs three models:
+  - **faster-whisper `small` int8** hears what was said. It gets no prompt with the expected text, which would hide misreadings.
+  - **Silero VAD**, the ONNX copy bundled with faster-whisper, gives the speech segments. `metrics.py` turns them into onset, speech time, long pauses (≥ 700 ms) and words a minute.
+  - **pronunciada** scores every sound and word against the sentence, as a calibrated probability.
+  - The ZIPA phone model writes the Spanish tap and trill the other way round. The service swaps them back for display, so the trill in *perro* shows as /r/.
+- **Scoring rules** (`practice/speaking.py`):
+  - The practised word decides the outcome:
+    - HIT: probability ≥ 0.8, and ≥ 80 % of the sentence's words heard in order
+    - PARTIAL: probability ≥ 0.5, and ≥ 50 % of the words heard
+    - MISS: anything lower
+  - Skipping the practised word is a MISS.
+  - Fluency is measured and shown, never counted: there are no data yet to set fair thresholds from.
+  - Feedback is deterministic. It names a skipped word and the weakest sound in the weakest word. When the words were wrong, it says what was heard.
+- **No speech, or too quiet:** 422, and the question stays open. **Service down:** 503, and the question stays open. **Can't speak now** skips the question, with no evidence and no schedule change.
+- **Storage.** Migration V11 adds `speech_attempts`: transcript, scores, timing, and words and sounds as JSON, one row per scored recording. Audio is never stored. Evidence is written as `modality = 'SPEAKING'`, so the Leitner schedule, XP and the skill profile work unchanged.
+- **Where it shows up.**
+  - Settings › Speaking questions (off by default), with a microphone check.
+  - A Speaking quiz focus. Mixed quizzes include reading aloud once speaking is on.
+  - Warm-ups, unit quizzes and boss battles never ask to speak, for now.
+- Browsers allow the microphone only on HTTPS or localhost. Elsewhere the client says so and asks for no speaking questions.
+
+### Next for speaking
+
+1. **Listen and repeat.** The same scoring, with the text hidden and the voice played first.
+2. **Spoken free answers.** The spoken version of WRITE:
+   - The transcript goes through the existing grading queue (LanguageTool, then the model), with the speech timing in the prompt.
+   - pronunciada scores it against the transcript.
+3. **Adaptive sound practice.**
+   - Collect weak sounds from `speech_attempts.phones_json`.
+   - Prefer sentences that contain them.
+   - Show "sounds to work on" in the recap.
+4. Tune the thresholds on real `speech_attempts` data, with an eval set like `eval/grading/`.

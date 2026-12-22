@@ -1,9 +1,9 @@
 """Skill profile from real answers only (docs/ROADMAP.md Phase 4).
 
 Each skill is scored from its own evidence: Reading from reading questions, Listening from listening
-questions, Writing from typed and free-sentence answers. A recency-weighted mean of the last answers
-(HIT 1, PARTIAL 0.5, MISS 0). Below MIN_ANSWERS a skill is "Not yet assessed". Speaking has no
-questions yet, so it always is. No CEFR level is claimed.
+questions, Writing from typed and free-sentence answers, Speaking from recorded answers (read aloud).
+A recency-weighted mean of the last answers (HIT 1, PARTIAL 0.5, MISS 0). Below MIN_ANSWERS a skill
+is "Not yet assessed". No CEFR level is claimed.
 """
 
 import json

@@ -3,7 +3,9 @@ import { api, ApiError, type Assessment as AssessmentData, type AssessmentSummar
 import { OUTCOME_LABEL, SKILL_LABEL } from './labels'
 import ProgressRecap from './ProgressRecap'
 import Question from './Question'
+import { recordingSupported } from './recorder'
 import { useSpanishVoice } from './speech'
+import { SpeechResultView } from './Speaking'
 
 const FOCUS: { value: QuizFocus; label: string; hint: string }[] = [
   { value: 'MIXED', label: 'Mixed', hint: 'Meanings, conjugations, sentences and listening' },
@@ -13,7 +15,12 @@ const FOCUS: { value: QuizFocus; label: string; hint: string }[] = [
   { value: 'LISTENING', label: 'Listening', hint: 'Hear it, pick it, type it' },
   { value: 'WRITING', label: 'Writing', hint: 'Typed answers and one free sentence' },
   { value: 'SENTENCES', label: 'Sentence practice', hint: 'Write your own sentences; the local model grades them' },
+  { value: 'SPEAKING', label: 'Speaking', hint: 'Read real sentences aloud; every sound is scored' },
 ]
+
+/** Whether speaking questions can be asked here: turned on in Settings, the speech service up, and a
+ * browser that can record. */
+type SpeakingAvailability = 'off' | 'down' | 'no-mic' | 'ok'
 
 function OutcomePill({ outcome }: { outcome: Outcome }) {
   return <span className={`outcome ${outcome.toLowerCase()}`}>{OUTCOME_LABEL[outcome]}</span>
@@ -69,20 +76,25 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
     }
   }, [grading, quiz.id, onChange])
 
-  async function answer(text: string) {
+  async function send(call: (itemId: number) => Promise<AssessmentData>, review = true) {
     const item = quiz.items[pendingIndex]
     setBusy(true)
     setError(null)
     try {
-      const updated = await api.answerItem(quiz.id, item.id, text)
+      const updated = await call(item.id)
       onChange(updated)
-      if (updated.status === 'GENERATED' || item.item_type !== 'WRITE') setReviewing(item.id)
+      if (review && (updated.status === 'GENERATED' || item.item_type !== 'WRITE')) setReviewing(item.id)
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) onChange(await api.getAssessment(quiz.id).catch(() => quiz))
+      // A recording that couldn't be scored (silence, service down) leaves the question open to try again.
       else setError(err instanceof ApiError ? err.message : 'Could not save your answer.')
     }
     setBusy(false)
   }
+
+  const answer = (text: string) => send((id) => api.answerItem(quiz.id, id, text))
+  const record = (audio: Blob) => send((id) => api.answerRecording(quiz.id, id, audio))
+  const skip = () => send((id) => api.skipSpeaking(quiz.id, id), false)
 
   async function retry() {
     setBusy(true)
@@ -108,7 +120,11 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
         <section className={`card q-card q-result ${shown.outcome?.toLowerCase() ?? 'saved'}`} aria-live="polite">
           <p className="q-prompt">{shown.prompt}</p>
           {shown.outcome ? <OutcomePill outcome={shown.outcome} /> : <span className="outcome partial">Saved</span>}
-          <p className="q-your">You answered: <span lang="es">{shown.response_text}</span></p>
+          {shown.payload.input === 'audio' ? (
+            <SpeechResultView item={shown} speak={speak} />
+          ) : (
+            <p className="q-your">You answered: <span lang="es">{shown.response_text}</span></p>
+          )}
           {shown.feedback !== 'Correct.' && (
             <p className="quiz-feedback">{shown.feedback ?? 'Your sentence is graded when you finish the quiz.'}</p>
           )}
@@ -144,7 +160,7 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
           </div>
         </header>
         <section className="card q-card">
-          <Question key={item.id} item={item} busy={busy} speak={speak} onAnswer={answer} />
+          <Question key={item.id} item={item} busy={busy} speak={speak} onAnswer={answer} onRecord={record} onSkip={skip} />
           {errorBox}
         </section>
       </>
@@ -218,7 +234,14 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
             {item.payload.cloze && (
               <p className="q-spanish small" lang="es">{item.payload.cloze.before}<span className="gap">___</span>{item.payload.cloze.after}</p>
             )}
-            <blockquote className="quiz-answer" lang="es">{item.response_text}</blockquote>
+            {item.payload.input === 'audio' ? (
+              <>
+                <p className="q-spanish small" lang="es">{item.payload.text}</p>
+                <SpeechResultView item={item} speak={speak} />
+              </>
+            ) : (
+              <blockquote className="quiz-answer" lang="es">{item.response_text}</blockquote>
+            )}
             {item.feedback && item.feedback !== 'Correct.' && <p className="quiz-feedback">{item.feedback}</p>}
             {item.entry_id && onOpenWord && (
               <button className="linkish small" onClick={() => onOpenWord(item.entry_id!)}>
@@ -287,6 +310,19 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
   const [loading, setLoading] = useState(!!initialId)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; needsStudy?: boolean } | null>(null)
+  const [speaking, setSpeaking] = useState<SpeakingAvailability>('off')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.all([api.settings(controller.signal), api.systemStatus(controller.signal)])
+      .then(([prefs, status]) => {
+        if (!prefs.speaking) setSpeaking('off')
+        else if (!recordingSupported()) setSpeaking('no-mic')
+        else setSpeaking(status.speech === 'ok' ? 'ok' : 'down')
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
 
   async function open(id: number) {
     setLoading(true)
@@ -315,7 +351,9 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
     setBusy(true)
     setError(null)
     try {
-      setQuiz(await api.createAssessment({ focus, period_days: periodDays, listening: voice.available }))
+      setQuiz(await api.createAssessment({
+        focus, period_days: periodDays, listening: voice.available, speaking: recordingSupported(),
+      }))
     } catch (err) {
       setError({
         message: err instanceof ApiError ? err.message : 'Could not create a quiz.',
@@ -331,7 +369,8 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
       onAgain={() => setQuiz(null)} />
   }
 
-  const chosen = FOCUS.find((f) => f.value === focus)!
+  const offered = FOCUS.filter((f) => f.value !== 'SPEAKING' || speaking === 'ok')
+  const chosen = offered.find((f) => f.value === focus) ?? offered[0]
   return (
     <>
       <header className="page-head">
@@ -343,9 +382,9 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
           <div className="field">
             <label htmlFor="quiz-focus">Practise</label>
             <select id="quiz-focus" value={focus} onChange={(e) => setFocus(e.target.value as QuizFocus)} aria-describedby="focus-hint">
-              {FOCUS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+              {offered.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
             </select>
-            <small className="hint" id="focus-hint">{chosen.hint}.</small>
+            <small className="hint" id="focus-hint">{chosen.hint}{chosen.value === 'MIXED' && speaking === 'ok' ? ', and reading aloud' : ''}.</small>
           </div>
           <div className="field">
             <label htmlFor="quiz-period">Study period</label>
@@ -361,6 +400,12 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
             </small>
           </div>
         </div>
+        {speaking === 'down' && (
+          <p className="hint">Speaking is on, but the speech service isn’t running on the server, so quizzes skip speaking questions for now.</p>
+        )}
+        {speaking === 'no-mic' && (
+          <p className="hint">Speaking is on, but this browser can’t record here (microphones need HTTPS or localhost), so quizzes skip speaking questions.</p>
+        )}
         {voice.checked && !voice.available && (
           <p className="hint">This browser has no Spanish voice, so quizzes here skip listening questions.</p>
         )}

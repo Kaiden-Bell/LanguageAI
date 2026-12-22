@@ -26,6 +26,25 @@ The last command prints the one-time sign-in for the account named `owner`. It i
 
 If you already run Ollama on the host, skip `--profile ollama` and the `pull`, and set `LANGUAGEAI_OLLAMA_URL=http://host.docker.internal:11434` in `.env`.
 
+### Speaking practice (optional)
+
+Speaking questions need the speech service, a separate container behind its own profile:
+
+```bash
+docker compose --profile ollama --profile speech up -d --build
+```
+
+It runs on CPU and needs no internet after the build:
+- [faster-whisper](https://github.com/SYSTRAN/faster-whisper) `small` hears what you said.
+- [Silero VAD](https://github.com/snakers4/silero-vad) measures when you spoke and paused.
+- [pronunciada](https://github.com/moglearn/pronunciada) scores each sound against the sentence.
+
+The image is about 3 GB. Each recording takes about 2 s to score.
+
+Then turn on **Speaking questions** in Settings and use the microphone check there.
+
+**Browsers only allow the microphone on HTTPS or on localhost.** At <http://127.0.0.1:8000> it works. At a plain-http LAN or VPN address it does not: the app then leaves speaking questions out and says why. For a Tailscale address, `tailscale serve --bg 8000` gives the app an HTTPS name on your tailnet. Use `--https=8443` if something else already holds port 443. Then keep `LANGUAGEAI_BIND_ADDR=127.0.0.1`, which is where `tailscale serve` forwards to, and set `LANGUAGEAI_SECURE_COOKIES=1`.
+
 ## Using it
 
 1. **Study** opens a self-study log with Speaking selected. Record the activity, duration and what you talked about or studied. Add one word or phrase and a Spanish sentence of your own. You can add up to five terms and three sentences.
@@ -40,13 +59,18 @@ If you already run Ollama on the host, skip `--profile ollama` and the `pull`, a
    - filling the gap in a real sentence
    - putting words in order
    - listening, through your browser's voice
+   - reading a sentence aloud, when speaking is on (see [Speaking practice](#speaking-practice-optional))
    - one free sentence
 
    Most are checked instantly. Words you miss come back sooner (Leitner boxes). You can also practise one skill, or do "Sentence practice", where the local model grades free sentences.
+
+   In a **Speaking** question you record yourself reading a real sentence. You see each word marked clear, close or try again, and you can tap a word to see its sounds. You also see what was heard, and your pace and pauses. The word you are practising decides the result.
+
+   The recording is analysed and thrown away: only the scores are kept. **Can't speak now** skips the question without scoring it.
 5. The **Dashboard** has four parts:
    - **Since last time**, a recap with a 5-question **warm-up**. The first warm-up each day earns a little XP.
    - **Your rank and streak.**
-   - **A skill profile**, scored separately for Reading, Listening and Writing from your own answers.
+   - **A skill profile**, scored separately for Reading, Listening, Writing and Speaking from your own answers.
    - **Recent activity.**
 
    Choose **View analytics** on the Dashboard to see XP earned, logged study time, session count and average session length. Compare daily totals for the last 7 or 30 days, or select **All time** for monthly totals. Hover over a chart, tap it or focus it and use the arrow keys to see exact values on both charts. Rank milestones always cover your full history. Study time uses only the minutes you log.
@@ -56,6 +80,7 @@ If you already run Ollama on the host, skip `--profile ollama` and the `pull`, a
 7. **Settings**, next to Sign out, covers:
    - quiz and warm-up length
    - listening questions on or off
+   - speaking questions on or off, with a microphone check
    - the Spanish voice and speed on this device
    - reduced motion
    - changing your password and signing out other devices
@@ -70,6 +95,7 @@ The app keeps working when the helpers are not available (see [MVP_DESIGN.md](do
 | --- | --- |
 | LanguageTool | Grading continues without grammar hints, and you are told. |
 | The model (Ollama) | Quizzes and warm-ups still work, without the free-sentence question. Sentence practice and boss battles say they are unavailable. If it goes down while grading a sentence, your answers are saved and you can retry. No XP is paid until grading succeeds. |
+| The speech service | Quizzes leave out speaking questions. If it goes down mid-quiz, the question stays open: record again, or skip it. |
 
 ## Configuration
 
@@ -79,13 +105,16 @@ Set these in `.env` (see [.env.example](.env.example)).
 | --- | --- | --- |
 | `LANGUAGEAI_BIND_ADDR` | `127.0.0.1` | Address the UI is published on. |
 | `LANGUAGEAI_TIMEZONE` | `UTC` | Where a day ends, for streaks and daily caps. |
+| `LANGUAGEAI_SECURE_COOKIES` | `0` | `1` when the app is served over HTTPS. |
 | `LANGUAGEAI_OLLAMA_URL` | `http://ollama:11434` | Model server. |
 | `LANGUAGEAI_LANGUAGETOOL_URL` | `http://languagetool:8010` | Grammar checker. |
 | `LANGUAGEAI_MODEL` | `qwen2.5:7b` | Model name in Ollama. |
+| `LANGUAGEAI_SPEECH_URL` | `http://speech:8020` | Speech service (profile `speech`). |
+| `SPEECH_THREADS` / `SPEECH_CPUS` | `4` | CPU threads and cores for the speech service. |
 | `LANGUAGEAI_ONLINE_LOOKUPS` | `1` | Look up word meanings and examples online. `0` turns it off. |
 | `LANGUAGEAI_LOOKUP_CONTACT` | empty | Your URL or email, added to the User-Agent of lookups as Wikimedia asks. Optional. |
 
-Also available to the app but not wired through compose: `LANGUAGEAI_SECURE_COOKIES=1` (set it if you serve over HTTPS), `LANGUAGEAI_SESSION_TTL_HOURS` (default 168), `LANGUAGEAI_LANGUAGETOOL_TIMEOUT` (3 s) and `LANGUAGEAI_MODEL_TIMEOUT` (120 s).
+Also available to the app but not wired through compose: `LANGUAGEAI_SESSION_TTL_HOURS` (default 168), `LANGUAGEAI_LANGUAGETOOL_TIMEOUT` (3 s), `LANGUAGEAI_MODEL_TIMEOUT` (120 s) and `LANGUAGEAI_SPEECH_TIMEOUT` (30 s). A different Whisper model is a rebuild: `docker compose build --build-arg WHISPER_MODEL=medium speech`.
 
 ## Online lookups
 
@@ -135,6 +164,8 @@ The bundled guided-study lessons come from *¡Chévere! Introductory Spanish I &
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest                      # backend tests
+# Speech service tests: Python 3.12 (CTranslate2 and onnxruntime wheels)
+cd src/speech && python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest
 cd src/frontend/spanish-ranked && npm ci && npm run dev
 ```
 
@@ -146,4 +177,4 @@ Grading quality is measured with `eval/grading/run_grading_eval.py`; see [eval/g
 - Grading free sentences is slow on CPU-only hosts (see above). It runs in the background, so you can keep using the app meanwhile.
 - One owner account only. Study sessions can be deleted but not edited.
 - Listening questions and lesson audio need a Spanish voice in your browser. A self-hosted voice is planned for 1.1.
-- Speaking is not assessed: there is no microphone input.
+- Speaking is assessed by reading aloud only, so far. Its scoring thresholds are a first guess, to be tuned on real recordings. Spoken free answers are planned (see [ROADMAP.md](docs/ROADMAP.md)).

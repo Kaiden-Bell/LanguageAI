@@ -1292,6 +1292,170 @@ input[type='range']:focus {
   margin-bottom: 1.25rem;
 }
 
+/* ---------- speaking: record, then each word marked by how clearly it came through ---------- */
+
+.rec-actions {
+  align-items: center;
+}
+
+.rec-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 8.5rem;
+  justify-content: center;
+}
+
+.rec-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--bad);
+  flex: none;
+}
+
+.rec-btn.is-recording .rec-dot {
+  border-radius: 2px;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.rec-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.rec-meter {
+  width: 7rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.rec-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+}
+
+.speech-result {
+  margin: 0.25rem 0 0.75rem;
+}
+
+.speech-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.35rem;
+  margin: 0 0 0.5rem;
+}
+
+/* Underline style carries the band as well as colour: solid clear, dashed close, wavy try again. */
+.sw {
+  font: italic 1.3rem/1.5 var(--font-display);
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  padding: 0 0.2rem;
+  cursor: pointer;
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.sw:hover,
+.sw[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.sw.good {
+  text-decoration-color: var(--good);
+}
+
+.sw.close {
+  text-decoration-style: dashed;
+  text-decoration-color: var(--accent);
+}
+
+.sw.weak {
+  text-decoration-style: wavy;
+  text-decoration-color: var(--bad);
+  color: var(--bad);
+}
+
+.sw.omitted {
+  text-decoration-line: underline line-through;
+}
+
+.sw.target {
+  background: var(--selected);
+}
+
+.speech-sounds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  margin: 0 0 0.6rem;
+}
+
+.sound {
+  font-size: 1rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+}
+
+.sound.close {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.sound.weak {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+.speech-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.75rem;
+}
+
+.sw-key {
+  display: inline-block;
+  width: 1.1rem;
+  height: 0.55rem;
+  border-bottom: 2px solid var(--good);
+  margin-left: 0.4rem;
+}
+
+.sw-key.close {
+  border-bottom-style: dashed;
+  border-bottom-color: var(--accent);
+}
+
+.sw-key.weak {
+  border-bottom-style: dotted;
+  border-bottom-color: var(--bad);
+}
+
+.mic-playback {
+  display: block;
+  margin-top: 0.6rem;
+  max-width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec-btn.is-recording .rec-dot {
+    animation: none;
+  }
+}
+
 .q-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));

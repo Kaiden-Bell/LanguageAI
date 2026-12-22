@@ -30,6 +30,10 @@ def get_grammar(request: Request):
     return request.app.state.grammar
 
 
+def get_speech(request: Request):
+    return request.app.state.speech
+
+
 @dataclass(frozen=True)
 class CurrentUser:
     id: int

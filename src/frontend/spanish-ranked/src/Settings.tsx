@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, ApiError, type Theme, type UserSettings } from './api'
+import { useRecorder } from './recorder'
 import { DEFAULT_RATE, useSpanishVoice } from './speech'
 
 type Props = {
@@ -155,6 +156,53 @@ function ResetAll({ onReset }: { onReset: Props['onReset'] }) {
   )
 }
 
+/** Record a few seconds and play them back, before the first speaking question. Stays in the browser. */
+function MicTest() {
+  const [url, setUrl] = useState<string | null>(null)
+  const [service, setService] = useState<'ok' | 'down' | null>(null)
+  const rec = useRecorder((audio) => setUrl(URL.createObjectURL(audio)), 4)
+
+  useEffect(() => () => {
+    if (url) URL.revokeObjectURL(url)
+  }, [url])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api.systemStatus(controller.signal).then((s) => setService(s.speech)).catch(() => {})
+    return () => controller.abort()
+  }, [])
+
+  return (
+    <div className="settings-row mic-test">
+      <div>
+        <h3 className="sub">Microphone check</h3>
+        {rec.state === 'unsupported' ? (
+          <p className="meta">This browser can’t record here. Microphones work only over HTTPS, or with the app opened on this computer (localhost).</p>
+        ) : (
+          <p className="meta">Records four seconds and plays them back. This test stays in your browser.</p>
+        )}
+        {rec.state === 'denied' && <p className="error" role="alert">Microphone access is blocked. Allow it in the browser’s site settings.</p>}
+        {rec.state === 'no-mic' && <p className="error" role="alert">No microphone was found.</p>}
+        {service === 'down' && (
+          <p className="notice" role="status">The speech service isn’t running on the server, so quizzes skip speaking questions for now.</p>
+        )}
+        {url && <audio controls src={url} className="mic-playback" />}
+      </div>
+      {rec.state === 'recording' ? (
+        <span className="rec-live" role="status">
+          <span className="rec-meter" aria-hidden="true"><span style={{ transform: `scaleX(${rec.level})` }} /></span>
+          <button className="btn" onClick={rec.stop}>Stop</button>
+        </span>
+      ) : (
+        <button className="btn" onClick={() => { setUrl(null); void rec.start() }}
+          disabled={rec.state === 'unsupported' || rec.state === 'starting'}>
+          {url ? 'Record again' : 'Test microphone'}
+        </button>
+      )}
+    </div>
+  )
+}
+
 /** Themes unlock as you win boss battles. Each card previews its palette with the theme's own tokens. */
 function Appearance({ current, onPick, saved }: { current: string; onPick: (id: string) => void; saved: boolean }) {
   const [themes, setThemes] = useState<Theme[] | null>(null)
@@ -260,6 +308,17 @@ export default function Settings({ onMotion, onTheme, onReset }: Props) {
                   <span className="hint">Turn off if you practise where you can’t play sound. Boss battles then skip their listening stage.</span>
                 </span>
               </label>
+              <label className="toggle">
+                <input type="checkbox" checked={prefs.speaking} onChange={(e) => update({ speaking: e.target.checked }, 'speaking')} />
+                <span>
+                  Speaking questions <Saved show={saved === 'speaking'} />
+                  <span className="hint">
+                    Read sentences aloud and get each sound scored. Needs a microphone and the speech service. Recordings are
+                    analysed on your server and thrown away; only the scores are kept.
+                  </span>
+                </span>
+              </label>
+              {prefs.speaking && <MicTest />}
             </>
           )}
 

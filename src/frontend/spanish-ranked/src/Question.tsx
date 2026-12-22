@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { AssessmentItem } from './api'
+import { SpeakAnswer } from './Speaking'
 
 const ACCENTS = ['á', 'é', 'í', 'ó', 'ú', 'ñ', 'ü', '¿', '¡']
 
@@ -8,6 +9,9 @@ type Props = {
   busy: boolean
   speak: (text: string, slow?: boolean) => void
   onAnswer: (text: string) => void
+  /** Speaking questions: a recording to score, or skipped (no microphone right now). */
+  onRecord?: (audio: Blob) => void
+  onSkip?: () => void
 }
 
 function Listen({ text, speak }: { text: string; speak: Props['speak'] }) {
@@ -24,7 +28,7 @@ function Listen({ text, speak }: { text: string; speak: Props['speak'] }) {
   )
 }
 
-function TextAnswer({ item, busy, onAnswer }: Omit<Props, 'speak'>) {
+function TextAnswer({ item, busy, onAnswer }: Pick<Props, 'item' | 'busy' | 'onAnswer'>) {
   const [value, setValue] = useState('')
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
   const p = item.payload
@@ -80,7 +84,7 @@ function TextAnswer({ item, busy, onAnswer }: Omit<Props, 'speak'>) {
   )
 }
 
-function OrderAnswer({ item, busy, onAnswer }: Omit<Props, 'speak'>) {
+function OrderAnswer({ item, busy, onAnswer }: Pick<Props, 'item' | 'busy' | 'onAnswer'>) {
   const tiles = item.payload.tiles ?? []
   const [picked, setPicked] = useState<number[]>([])
   const left = tiles.map((t, i) => ({ t, i })).filter(({ i }) => !picked.includes(i))
@@ -108,13 +112,14 @@ function OrderAnswer({ item, busy, onAnswer }: Omit<Props, 'speak'>) {
   )
 }
 
-export default function Question({ item, busy, speak, onAnswer }: Props) {
+export default function Question({ item, busy, speak, onAnswer, onRecord, onSkip }: Props) {
   const p = item.payload
   return (
     <div className="q-body">
       <p className="q-prompt">{item.prompt}</p>
       {p.spanish && <p className="q-spanish" lang="es">{p.spanish}</p>}
-      {p.tts && <Listen text={p.tts} speak={speak} />}
+      {/* Speaking questions don't play on their own: hearing it first would make reading it aloud an echo. */}
+      {p.tts && p.input !== 'audio' && <Listen text={p.tts} speak={speak} />}
       {(p.hint || (p.translation && p.input !== 'choice')) && (
         <p className="q-hints">
           {p.hint && <span>Hint: <span lang={p.cloze && /^[a-zñáéíóú]+$/i.test(p.hint) ? 'es' : undefined}>{p.hint}</span></span>}
@@ -130,6 +135,9 @@ export default function Question({ item, busy, speak, onAnswer }: Props) {
       )}
       {p.input === 'text' && <TextAnswer key={item.id} item={item} busy={busy} onAnswer={onAnswer} />}
       {p.input === 'order' && <OrderAnswer key={item.id} item={item} busy={busy} onAnswer={onAnswer} />}
+      {p.input === 'audio' && onRecord && onSkip && (
+        <SpeakAnswer key={item.id} item={item} busy={busy} speak={speak} onRecord={onRecord} onSkip={onSkip} />
+      )}
     </div>
   )
 }

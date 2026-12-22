@@ -60,7 +60,10 @@ export type AnalyticsReport = {
 export type Outcome = 'HIT' | 'PARTIAL' | 'MISS'
 
 export type ItemPayload = {
-  input: 'choice' | 'text' | 'order'
+  input: 'choice' | 'text' | 'order' | 'audio'
+  /** Speaking: the sentence to read aloud, and the longest recording accepted. */
+  text?: string
+  max_seconds?: number
   options?: string[]
   options_lang?: 'es'
   spanish?: string
@@ -89,10 +92,48 @@ export type AssessmentItem = {
   entry_id: number | null
   answer: string | null
   outcome: Outcome | null
+  /** Speaking questions, once answered. */
+  speech?: SpeechResult | null
+  /** A speaking question answered with Skip: not scored. */
+  skipped?: boolean
+}
+
+export type SpeechPhone = { ipa: string; prob: number; score: number | null }
+
+export type SpeechWord = {
+  text: string
+  /** 0-1 probability the word was acceptable: what the verdict uses. */
+  prob: number
+  score: number | null
+  omitted: boolean
+  /** The word's weakest sounds, IPA. */
+  weak: string[]
+  phones: SpeechPhone[]
+}
+
+export type SpeechResult = {
+  transcript: string
+  /** Share of the sentence's words heard, in order. */
+  accuracy: number
+  score: number | null
+  target_score: number
+  fluency: number | null
+  targets: string[]
+  words: SpeechWord[]
+  timing: {
+    onset_ms?: number | null
+    speech_ms?: number
+    span_ms?: number
+    pause_count?: number
+    longest_pause_ms?: number
+    words_per_min?: number
+  }
+  duration_ms: number | null
+  issues: string[]
 }
 
 export type QuizPeriodDays = 7 | 14 | 30
-export type QuizFocus = 'MIXED' | 'SENTENCES' | 'READING' | 'LISTENING' | 'WRITING' | 'VOCABULARY' | 'GRAMMAR'
+export type QuizFocus = 'MIXED' | 'SENTENCES' | 'READING' | 'LISTENING' | 'WRITING' | 'VOCABULARY' | 'GRAMMAR' | 'SPEAKING'
 
 export type Assessment = {
   id: number
@@ -141,6 +182,7 @@ export type SystemStatus = {
   database: 'ok' | 'degraded' | 'down'
   languagetool: 'ok' | 'degraded' | 'down'
   model: 'ok' | 'degraded' | 'down'
+  speech: 'ok' | 'down'
   checked_at: string
 }
 
@@ -264,6 +306,8 @@ export type UserSettings = {
   quiz_items: number
   warmup_items: number
   listening: boolean
+  /** Speaking questions (read aloud): needs a microphone and the speech service. */
+  speaking: boolean
   motion: 'system' | 'reduce'
   theme: string
 }
@@ -327,16 +371,18 @@ function describeDetail(detail: unknown, status: number): string[] {
 
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response
+  // FormData (a recording) sets its own multipart Content-Type with the boundary.
+  const form = body instanceof FormData
   try {
     res = await fetch(path, {
       method,
       signal,
       credentials: 'same-origin',
       headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(body !== undefined && !form ? { 'Content-Type': 'application/json' } : {}),
         ...(method !== 'GET' ? { 'X-CSRF-Token': csrfToken } : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: form ? body : body !== undefined ? JSON.stringify(body) : undefined,
     })
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err
@@ -384,10 +430,19 @@ export const api = {
   recap: (signal?: AbortSignal) => request<Recap>('GET', '/api/recap', undefined, signal),
   skills: (signal?: AbortSignal) => request<Skills>('GET', '/api/progress/skills', undefined, signal),
   createWarmup: (listening: boolean) => request<Assessment>('POST', '/api/warmups', { listening }),
-  createAssessment: (body: { focus?: QuizFocus; period_days?: QuizPeriodDays; listening?: boolean } = {}) =>
+  createAssessment: (body: { focus?: QuizFocus; period_days?: QuizPeriodDays; listening?: boolean; speaking?: boolean } = {}) =>
     request<Assessment>('POST', '/api/assessments', body),
   answerItem: (id: number, item_id: number, text: string) =>
     request<Assessment>('POST', `/api/assessments/${id}/answers`, { item_id, text }).then(announceGrading),
+  /** A speaking question: the recording is scored by the speech service (a few seconds). */
+  answerRecording: (id: number, item_id: number, audio: Blob) => {
+    const form = new FormData()
+    const ext = audio.type.includes('mp4') ? 'm4a' : audio.type.includes('ogg') ? 'ogg' : 'webm'
+    form.append('audio', audio, `answer.${ext}`)
+    return request<Assessment>('POST', `/api/assessments/${id}/items/${item_id}/audio`, form).then(announceGrading)
+  },
+  skipSpeaking: (id: number, item_id: number) =>
+    request<Assessment>('POST', `/api/assessments/${id}/items/${item_id}/skip`).then(announceGrading),
   listAssessments: (offset: number, limit = 20, signal?: AbortSignal) =>
     request<{ total: number; items: AssessmentSummary[] }>(
       'GET',
