@@ -176,7 +176,7 @@ def grade_assessment(
 
     for item in items:
         if item["feedback_json"]:
-            continue  # graded on an earlier attempt
+            continue
         if item["item_type"] != "WRITE":
             with conn:
                 conn.execute("UPDATE assessment_items SET feedback_json = ? WHERE id = ?",
@@ -224,7 +224,7 @@ def _finalize(conn: sqlite3.Connection, user_id: int, assessment_id: int, tz: Zo
         for item in items:
             feedback = ItemFeedback.model_validate_json(item["feedback_json"])
             _save_evidence(conn, item, feedback)
-            # No outcome is a skipped speaking question: not correct, and the word's schedule stays put.
+            # No outcome is a skipped speaking question, so the word's review schedule stays put.
             if feedback.outcome and item["bank_entry_id"]:
                 schedule(conn, item["bank_entry_id"], feedback.outcome, now)
             correct += feedback.correct
