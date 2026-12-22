@@ -47,6 +47,16 @@ export type Progress = {
   boss: Omit<BossState, 'latest'>
 }
 
+export type AnalyticsPeriod = '7d' | '30d' | 'all'
+export type AnalyticsPoint = { start: string; xp: number; study_minutes: number }
+export type AnalyticsReport = {
+  period: AnalyticsPeriod
+  summary: { xp: number; study_minutes: number; sessions: number; average_minutes: number | null }
+  series: AnalyticsPoint[]
+  progress: Progress
+  milestones: (Progress['rank'] & { earned: boolean; promoted_on: string | null })[]
+}
+
 export type Outcome = 'HIT' | 'PARTIAL' | 'MISS'
 
 export type ItemPayload = {
@@ -359,6 +369,8 @@ export const api = {
   createSession: (input: StudySessionInput) =>
     request<StudySession & { award: Award }>('POST', '/api/study-sessions', input),
   progress: (signal?: AbortSignal) => request<Progress>('GET', '/api/progress', undefined, signal),
+  analytics: (period: AnalyticsPeriod, signal?: AbortSignal) =>
+    request<AnalyticsReport>('GET', `/api/progress/analytics?period=${period}`, undefined, signal),
   systemStatus: (signal?: AbortSignal) => request<SystemStatus>('GET', '/api/system/status', undefined, signal),
   settings: (signal?: AbortSignal) => request<UserSettings>('GET', '/api/settings', undefined, signal),
   saveSettings: (patch: Partial<UserSettings>) => request<UserSettings>('PATCH', '/api/settings', patch),

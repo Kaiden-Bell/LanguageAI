@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
 import { api, QUIZ_GRADING_EVENT, setCsrfToken, setSignedOutHandler, type Award, type GradedNotice, type Theme, type User } from './api'
+import Analytics from './Analytics'
 import Assessment from './Assessment'
 import Dashboard from './Dashboard'
 import ChangePassword from './ChangePassword'
@@ -103,7 +104,7 @@ function App() {
   // undefined = still checking for an existing session, null = signed out.
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [unreachable, setUnreachable] = useState(false)
-  const [view, setView] = useState<View>('dashboard')
+  const [view, setView] = useState<View | 'analytics'>('dashboard')
   const [notice, setNotice] = useState<string>()
   const [wordId, setWordId] = useState<number | null>(null)
   const [quizId, setQuizId] = useState<number | null>(null)
@@ -151,7 +152,7 @@ function App() {
     setWordId(id)
   }
 
-  function go(next: View) {
+  function go(next: typeof view) {
     setNotice(undefined)
     setWordId(null)
     setQuizId(null)
@@ -207,6 +208,8 @@ function App() {
     )
   else if (view === 'words') body = <WordBank key={wordId ?? 'list'} initialId={wordId} onStudy={() => go('new')} />
   else if (view === 'history') body = <History onStart={() => go('new')} />
+  else if (view === 'analytics')
+    body = <Analytics refresh={refresh} onBack={() => go('dashboard')} onBoss={() => go('boss')} />
   else if (view === 'quiz')
     body = (
       <Assessment
@@ -242,6 +245,7 @@ function App() {
         onStart={() => go('new')}
         onQuiz={() => go('quiz')}
         onHistory={() => go('history')}
+        onAnalytics={() => go('analytics')}
         onWarmup={() => go('warmup')}
         onBoss={() => go('boss')}
         onOpenWord={openWord}
@@ -259,7 +263,8 @@ function App() {
           <>
             <nav className="nav" aria-label="Primary">
               {NAV.map((n) => (
-                <button key={n.view} aria-current={view === n.view ? 'page' : undefined} onClick={() => go(n.view)}>
+                <button key={n.view} aria-current={view === n.view || (view === 'analytics' && n.view === 'dashboard') ? 'page' : undefined}
+                  onClick={() => go(n.view)}>
                   {n.label}
                   {n.view === 'quiz' && signedIn && grading.length > 0 && (
                     <span className="nav-badge" title="A quiz is being graded in the background">

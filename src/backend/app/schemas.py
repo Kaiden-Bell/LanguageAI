@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
@@ -136,6 +137,35 @@ class ProgressOut(BaseModel):
     streak: StreakOut
     today: TodayOut
     boss: BossOut
+
+
+AnalyticsPeriod = Literal["7d", "30d", "all"]
+
+
+class AnalyticsSummary(BaseModel):
+    xp: int
+    study_minutes: int
+    sessions: int
+    average_minutes: float | None
+
+
+class AnalyticsPoint(BaseModel):
+    start: date
+    xp: int = 0
+    study_minutes: int = 0
+
+
+class RankMilestone(RankOut):
+    earned: bool
+    promoted_on: date | None
+
+
+class AnalyticsOut(BaseModel):
+    period: AnalyticsPeriod
+    summary: AnalyticsSummary
+    series: list[AnalyticsPoint]
+    progress: ProgressOut
+    milestones: list[RankMilestone]
 
 
 # ---------- assessments (MVP_DESIGN.md §8) ----------

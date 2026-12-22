@@ -30,6 +30,7 @@ Learners choose what to study, log it, and practise with their own word bank. Th
 - The study log captures duration, activity type, context, 1–5 words or phrases and 1–3 learner-written sentences. Speaking is the default activity.
 - Quizzes use the full word bank by default. Learners can prioritise entries logged in the last 7, 14 or 30 days. Older entries fill any remaining places. With an empty bank, offer a study session.
 - Rank is an XP-based activity rank, not a certified proficiency claim. Ladder: Pre-Learner I, II, III, then Learner I, II, III. Thresholds are provisional (see `src/backend/app/rules.py`).
+- The Dashboard links to personal analytics. Daily and monthly trends use local XP awards and logged session durations. Rank history uses recorded promotions. The app never tracks time spent browsing.
 - Streaks are earned by completed study sessions or submitted assessments, never by opening the app. Missed days end the streak but never remove XP.
 - Reading, Writing, Listening and Speaking are independent skills. Level 1 only evaluates written modalities. Skills not yet assessed must say "Not yet assessed", and no CEFR level is invented.
 - Level 2 (docs/ROADMAP.md) added a word bank, code-built quizzes with listening through the browser's voice, a daily recap and warm-up, a real skill profile, and boss battles that gate rank-ups. Still excluded: placement tests, speaking assessment, PDF ingestion, Anki export, multi-user accounts and cloud hosting.

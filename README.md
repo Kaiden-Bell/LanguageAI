@@ -48,6 +48,9 @@ If you already run Ollama on the host, skip `--profile ollama` and the `pull`, a
    - **Your rank and streak.**
    - **A skill profile**, scored separately for Reading, Listening and Writing from your own answers.
    - **Recent activity.**
+
+   Choose **View analytics** on the Dashboard to see XP earned, logged study time, session count and average session length. Compare daily totals for the last 7 or 30 days, or select **All time** for monthly totals. Hover over a chart, tap it or focus it and use the arrow keys to see exact values on both charts. Rank milestones always cover your full history. Study time uses only the minutes you log.
+
 6. **Boss battles.** When you have the XP for the next rank, its boss battle opens: a stage each for listening, reading, grammar and writing. Win it to take the rank. Lose, and your missed words go back into review; you can try again after a short rest.
 
 7. **Settings**, next to Sign out, covers:
