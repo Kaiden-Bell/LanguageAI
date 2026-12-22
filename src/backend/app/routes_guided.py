@@ -5,12 +5,12 @@ mode GUIDED_STUDY and its unit_id."""
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from . import user_settings
+from .assessment.load import load_assessment
 from .curriculum import packs as content
 from .curriculum import progress, syllabus
 from .deps import CurrentUser, get_db, get_model, ready_user
 from .lexicon.grammar_terms import NON_FINITE, TENSES
 from .practice.compose import NotEnoughMaterial, compose_unit
-from .routes_assessments import load_assessment
 from .schemas import AssessmentOut
 
 router = APIRouter(prefix="/api/guided", tags=["guided"])

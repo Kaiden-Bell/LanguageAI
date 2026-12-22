@@ -12,12 +12,12 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
 from . import db, progression, rules, user_settings
+from .assessment.load import load_assessment
 from .assessment.feedback import ItemFeedback
 from .deps import CurrentUser, get_db, ready_user
 from .lexicon import bank
 from .practice.compose import NotEnoughMaterial, compose
 from .practice.context import short_gloss
-from .routes_assessments import load_assessment
 from .schemas import AssessmentOut
 
 router = APIRouter(prefix="/api", tags=["recap"])

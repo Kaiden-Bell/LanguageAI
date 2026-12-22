@@ -4,11 +4,10 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 
-from . import db, progression, user_settings
+from . import db, user_settings
 from .assessment import grade as grading
 from .assessment import worker
-from .assessment.feedback import ItemFeedback
-from .assessment.progress import quiz_progress
+from .assessment.load import load_assessment
 from .clients.speech import BadRecording, SpeechUnavailable
 from .deps import CurrentUser, get_db, get_grammar, get_model, get_speech, ready_user
 from .practice import answer as answering
@@ -17,11 +16,9 @@ from .practice.compose import NeedsModel, NeedsSpeech, NotEnoughMaterial, compos
 from .practice.templates import SPEAKING_TYPES
 from .schemas import (
     AnswerIn,
-    AssessmentItemOut,
     AssessmentOut,
     AssessmentPage,
     AssessmentSummary,
-    AwardOut,
     CreateAssessmentIn,
     SubmitIn,
 )
@@ -30,62 +27,6 @@ from .schemas import (
 MAX_AUDIO_BYTES = 2 * 1024 * 1024
 
 router = APIRouter(prefix="/api/assessments", tags=["assessments"])
-
-
-def _correct_count(items: list[AssessmentItemOut]) -> int:
-    return sum(1 for i in items if i.outcome == "HIT")
-
-
-def load_assessment(conn: sqlite3.Connection, user_id: int, assessment_id: int, *, with_progress: bool = False) -> AssessmentOut:
-    """with_progress adds what the quiz changed (XP, skills, rank); left out of lists, where it would be slow."""
-    row = conn.execute(
-        "SELECT id, kind, focus, status, created_at, submitted_at, graded_at, grading_error FROM assessments"
-        " WHERE id = ? AND user_id = ?",
-        (assessment_id, user_id),
-    ).fetchone()
-    if row is None:
-        raise HTTPException(404, "Quiz not found.")
-    items, hints_missing = [], False
-    for r in conn.execute("SELECT * FROM assessment_items WHERE assessment_id = ? ORDER BY id", (assessment_id,)):
-        feedback = ItemFeedback.model_validate_json(r["feedback_json"]) if r["feedback_json"] else None
-        if r["checker_findings_json"] and json.loads(r["checker_findings_json"]).get("status") != "ok":
-            hints_missing = True
-        items.append(
-            AssessmentItemOut(
-                id=r["id"],
-                prompt=r["prompt"],
-                concepts=[c["token"] for c in json.loads(r["expected_criteria_json"])["concepts"]],
-                response_text=r["response_text"],
-                feedback=feedback.feedback if feedback else None,
-                evidence=feedback.evidence if feedback else [],
-                item_type=r["item_type"], modality=r["modality"], skill=r["skill"], stage=r["stage"],
-                payload=json.loads(r["payload_json"] or "{}"),
-                entry_id=r["bank_entry_id"],
-                answer=feedback.answer if feedback else None,
-                outcome=feedback.outcome if feedback else None,
-                speech=feedback.speech if feedback else None,
-                skipped=feedback.skipped if feedback else False,
-            )
-        )
-    graded = row["status"] == "GRADED"
-    source = grading.xp_source(row["kind"])
-    award = progression.existing_award(conn, user_id, source, assessment_id) if graded else None
-    return AssessmentOut(
-        id=row["id"],
-        kind=row["kind"],
-        focus=row["focus"],
-        status=row["status"],
-        created_at=row["created_at"],
-        submitted_at=row["submitted_at"],
-        graded_at=row["graded_at"],
-        grading_error=row["grading_error"] if row["status"] == "SUBMITTED" else None,
-        grading=row["status"] == "SUBMITTED" and row["grading_error"] is None,
-        grammar_hints_unavailable=hints_missing,
-        correct=_correct_count(items) if graded else None,
-        items=items,
-        award=AwardOut(**vars(award)) if award else None,
-        progress=quiz_progress(conn, user_id, assessment_id, source, row["graded_at"]) if graded and with_progress else None,
-    )
 
 
 @router.post("", status_code=201, response_model=AssessmentOut)
