@@ -34,7 +34,7 @@ class OllamaClient:
 
     def chat_json(self, system: str, user: str, schema: dict, *, max_tokens: int = 512) -> str:
         if not self._url:
-            raise ModelUnavailable("model service is not configured")
+            raise ModelUnavailable("The language model is not set up on this server.")
         body = {
             "model": self._model,
             "stream": False,

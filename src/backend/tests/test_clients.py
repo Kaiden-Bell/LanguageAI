@@ -93,7 +93,7 @@ def test_ollama_timeout_and_connection_errors_become_model_unavailable():
 
 def test_unconfigured_ollama_is_unavailable_without_a_network_call():
     client = OllamaClient("", "qwen2.5:7b")
-    with pytest.raises(ModelUnavailable, match="not configured"):
+    with pytest.raises(ModelUnavailable, match="not set up"):
         client.chat_json("s", "u", {})
     assert client.status() == "down"
 
