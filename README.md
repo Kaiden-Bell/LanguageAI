@@ -148,14 +148,9 @@ src.backup(dst); dst.close()"
 docker compose cp languageai:/tmp/backup.db ./languageai-backup.db
 ```
 
-## Lesson content
-
-The bundled guided-study lessons come from *¡Chévere! Introductory Spanish I & II* by Erica Brown, Alejandra Escudero, María Cristina Montoya and Elizabeth Small, © Lumen Learning, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They were converted to Markdown and excerpted, and images, audio, video and exercises were removed. A few sections adapt CC BY-SA text; see `src/backend/content/packs/chevere/ATTRIBUTION.md`. The lesson content is licensed separately from the code.
-
 ## Licence
 
 - **The code** is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you run a modified version for other people over a network, you must offer them its source.
-- **The bundled lessons** are CC BY 4.0, apart from the CC BY-SA sections listed in their `ATTRIBUTION.md` (see [Lesson content](#lesson-content)).
 - **The verb tables** (`verbs.db`) are generated at build time from [verbecc](https://github.com/bretttolbert/verbecc) (LGPL-3.0). verbecc itself is not shipped in the image.
 - **Looked-up meanings and examples** keep their sources' terms: Wiktionary (CC BY-SA 4.0), Tatoeba (CC BY 2.0 FR) and MyMemory. Each word page credits them.
 

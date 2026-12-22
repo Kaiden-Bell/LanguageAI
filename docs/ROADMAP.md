@@ -196,6 +196,7 @@ Built Nov 13, 2026: an optional, research-ordered path of 48 units, each pairing
 
 - Past guided sessions keep their data and still show in History as "Guided study". Migration V10's `unit_id` columns stay, so no migration is needed.
 - New sessions are self-study only.
+- The code and lessons can be restored from the [`v1.0.0` tag](https://github.com/Kaiden-Bell/LanguageAI/tree/v1.0.0).
 - The design, the reasoning behind the unit order and the content-pack format are kept in [GUIDED_STUDY.md at 1.0.0](https://github.com/Kaiden-Bell/LanguageAI/blob/v1.0.0/docs/GUIDED_STUDY.md).
 
 ## Not built yet
