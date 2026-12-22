@@ -147,7 +147,7 @@ class _AlreadyGraded(Exception):
     pass
 
 
-def _record_error(conn: sqlite3.Connection, assessment_id: int, message: str) -> None:
+def record_error(conn: sqlite3.Connection, assessment_id: int, message: str) -> None:
     with conn:
         conn.execute(
             "UPDATE assessments SET grading_error = ? WHERE id = ? AND status = 'SUBMITTED'", (message, assessment_id)
@@ -188,11 +188,11 @@ def grade_assessment(
         try:
             graded = grade_item(model, item["prompt"], item["response_text"], concepts, envelope)
         except ModelUnavailable as exc:
-            _record_error(conn, assessment_id, str(exc))
+            record_error(conn, assessment_id, str(exc))
             return GradeResult(False, str(exc))
         except GradingError:
             message = "The model's grading could not be validated."
-            _record_error(conn, assessment_id, message)
+            record_error(conn, assessment_id, message)
             return GradeResult(False, message)
         with conn:
             conn.execute(

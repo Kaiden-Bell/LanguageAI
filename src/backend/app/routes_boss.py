@@ -11,7 +11,7 @@ from . import progression, user_settings
 from .deps import CurrentUser, get_db, get_model, ready_user
 from .practice import boss
 from .practice.compose import NeedsModel, NotEnoughMaterial
-from .routes_assessments import _load
+from .routes_assessments import load_assessment
 
 router = APIRouter(prefix="/api/boss", tags=["boss"])
 
@@ -60,4 +60,4 @@ def start_boss(
     except NeedsModel as exc:
         raise HTTPException(503, str(exc))
     state = _state(conn, user.id)
-    return {"boss": state, "assessment": _load(conn, user.id, state["assessment_id"])}
+    return {"boss": state, "assessment": load_assessment(conn, user.id, state["assessment_id"])}

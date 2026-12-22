@@ -36,7 +36,7 @@ def _correct_count(items: list[AssessmentItemOut]) -> int:
     return sum(1 for i in items if i.outcome == "HIT")
 
 
-def _load(conn: sqlite3.Connection, user_id: int, assessment_id: int, *, with_progress: bool = False) -> AssessmentOut:
+def load_assessment(conn: sqlite3.Connection, user_id: int, assessment_id: int, *, with_progress: bool = False) -> AssessmentOut:
     """with_progress adds what the quiz changed (XP, skills, rank); left out of lists, where it would be slow."""
     row = conn.execute(
         "SELECT id, kind, focus, status, created_at, submitted_at, graded_at, grading_error FROM assessments"
@@ -112,7 +112,7 @@ def create_assessment(
         raise HTTPException(409, str(exc))
     except (NeedsModel, NeedsSpeech) as exc:
         raise HTTPException(503, str(exc))
-    return _load(conn, user.id, assessment_id)
+    return load_assessment(conn, user.id, assessment_id)
 
 
 @router.get("", response_model=AssessmentPage)
@@ -135,7 +135,7 @@ def list_assessments(
     ]
     summaries = []
     for assessment_id in ids:
-        a = _load(conn, user.id, assessment_id)
+        a = load_assessment(conn, user.id, assessment_id)
         summaries.append(
             AssessmentSummary(
                 id=a.id, kind=a.kind, status=a.status, created_at=a.created_at, graded_at=a.graded_at,
@@ -162,7 +162,7 @@ def activity(
             "SELECT id, kind FROM assessments WHERE user_id = ? AND status = 'GRADED' AND graded_at >= ? ORDER BY id",
             (user.id, since),
         ):
-            a = _load(conn, user.id, r["id"])
+            a = load_assessment(conn, user.id, r["id"])
             graded.append({"id": a.id, "kind": a.kind, "correct": a.correct, "total": len(a.items),
                            "awarded_xp": a.award.awarded_xp if a.award else 0, "graded_at": a.graded_at})
     return {"now": db.utc_timestamp(), "grading": grading_ids, "graded": graded}
@@ -170,7 +170,7 @@ def activity(
 
 @router.get("/{assessment_id}", response_model=AssessmentOut)
 def get_assessment(assessment_id: int, user: CurrentUser = Depends(ready_user), conn=Depends(get_db)):
-    return _load(conn, user.id, assessment_id, with_progress=True)
+    return load_assessment(conn, user.id, assessment_id, with_progress=True)
 
 
 def _needs_model(conn, assessment_id: int) -> bool:
@@ -191,7 +191,7 @@ def _grade(request: Request, conn, user: CurrentUser, assessment_id: int, model,
         if status == "SUBMITTED":
             worker.queue(conn, assessment_id)
             grader.kick()
-        return _load(conn, user.id, assessment_id)
+        return load_assessment(conn, user.id, assessment_id)
     try:
         grading.grade_assessment(
             conn, user.id, assessment_id, model, grammar,
@@ -201,7 +201,7 @@ def _grade(request: Request, conn, user: CurrentUser, assessment_id: int, model,
         raise HTTPException(409, str(exc))
     # Grading may have failed. That is not an HTTP error: the answers are saved and the response
     # reports "SUBMITTED" with a grading_error so the client can offer a retry.
-    return _load(conn, user.id, assessment_id, with_progress=True)
+    return load_assessment(conn, user.id, assessment_id, with_progress=True)
 
 
 @router.post("/{assessment_id}/submit", response_model=AssessmentOut)
@@ -214,7 +214,7 @@ def submit_assessment(
     model=Depends(get_model),
     grammar=Depends(get_grammar),
 ):
-    _load(conn, user.id, assessment_id)  # 404 for someone else's quiz
+    load_assessment(conn, user.id, assessment_id)  # 404 for someone else's quiz
     answers = {a.item_id: a.text for a in body.answers}
     if len(answers) != len(body.answers):
         raise HTTPException(422, "Answer each question once.")
@@ -251,7 +251,7 @@ def answer_one(
         raise HTTPException(422, str(exc))
     if complete:
         return _grade(request, conn, user, assessment_id, model, grammar)
-    return _load(conn, user.id, assessment_id)
+    return load_assessment(conn, user.id, assessment_id)
 
 
 @router.post("/{assessment_id}/items/{item_id}/audio", response_model=AssessmentOut)
@@ -301,7 +301,7 @@ def answer_recording(
         raise HTTPException(409, str(exc))
     if complete:
         return _grade(request, conn, user, assessment_id, model, grammar)
-    return _load(conn, user.id, assessment_id)
+    return load_assessment(conn, user.id, assessment_id)
 
 
 @router.post("/{assessment_id}/items/{item_id}/skip", response_model=AssessmentOut)
@@ -325,7 +325,7 @@ def skip_speaking(
         raise HTTPException(409, str(exc))
     if complete:
         return _grade(request, conn, user, assessment_id, model, grammar)
-    return _load(conn, user.id, assessment_id)
+    return load_assessment(conn, user.id, assessment_id)
 
 
 @router.post("/{assessment_id}/grade", response_model=AssessmentOut)
@@ -337,5 +337,5 @@ def retry_grading(
     model=Depends(get_model),
     grammar=Depends(get_grammar),
 ):
-    _load(conn, user.id, assessment_id)
+    load_assessment(conn, user.id, assessment_id)
     return _grade(request, conn, user, assessment_id, model, grammar)

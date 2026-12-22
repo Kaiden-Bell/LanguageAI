@@ -10,7 +10,7 @@ from .curriculum import progress, syllabus
 from .deps import CurrentUser, get_db, get_model, ready_user
 from .lexicon.grammar_terms import NON_FINITE, TENSES
 from .practice.compose import NotEnoughMaterial, compose_unit
-from .routes_assessments import _load as load_assessment
+from .routes_assessments import load_assessment
 from .schemas import AssessmentOut
 
 router = APIRouter(prefix="/api/guided", tags=["guided"])

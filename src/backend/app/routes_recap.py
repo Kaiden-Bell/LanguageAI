@@ -17,7 +17,7 @@ from .deps import CurrentUser, get_db, ready_user
 from .lexicon import bank
 from .practice.compose import NotEnoughMaterial, compose
 from .practice.context import short_gloss
-from .routes_assessments import _load
+from .routes_assessments import load_assessment
 from .schemas import AssessmentOut
 
 router = APIRouter(prefix="/api", tags=["recap"])
@@ -131,4 +131,4 @@ def create_warmup(
                                 listening=body.listening and prefs.listening, model_ok=False, n=prefs.warmup_items)
     except NotEnoughMaterial as exc:
         raise HTTPException(409, str(exc))
-    return _load(conn, user.id, assessment_id)
+    return load_assessment(conn, user.id, assessment_id)

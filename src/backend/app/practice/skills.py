@@ -21,7 +21,7 @@ SKILLS = [("READING", "Reading"), ("LISTENING", "Listening"), ("WRITING", "Writi
 AREAS = [("VOCABULARY", "Vocabulary"), ("GRAMMAR", "Grammar")]
 
 
-def _score(outcomes: list[str]) -> float | None:
+def weighted_score(outcomes: list[str]) -> float | None:
     """outcomes newest first."""
     if not outcomes:
         return None
@@ -32,10 +32,10 @@ def _score(outcomes: list[str]) -> float | None:
 def _summary(key: str, label: str, outcomes: list[str]) -> dict:
     recent, before = outcomes[:WINDOW], outcomes[WINDOW:WINDOW * 2]
     assessed = len(recent) >= MIN_ANSWERS
-    score = _score(recent) if assessed else None
+    score = weighted_score(recent) if assessed else None
     trend = None
     if assessed and len(before) >= MIN_ANSWERS:
-        trend = round(score - _score(before), 3)
+        trend = round(score - weighted_score(before), 3)
     return {"key": key, "label": label, "status": "ASSESSED" if assessed else "NOT_ASSESSED",
             "score": round(score, 3) if score is not None else None, "answers": len(outcomes),
             "answers_needed": max(0, MIN_ANSWERS - len(outcomes)), "trend": trend}

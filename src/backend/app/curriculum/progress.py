@@ -18,7 +18,7 @@ import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from ..practice.skills import _score
+from ..practice.skills import weighted_score
 from .syllabus import Syllabus, Unit
 
 WINDOW = 30
@@ -117,7 +117,7 @@ def unit_statuses(conn: sqlite3.Connection, user_id: int, syllabus: Syllabus) ->
         s.tenses_met = [t for t in unit.drilled_tenses if t in learner.tenses]
         outcomes = [o for o, t, tok, uid, sk in learner.evidence if _tests_unit(unit, t, tok, uid, sk)][:WINDOW]
         s.answers = len(outcomes)
-        s.score = round(_score(outcomes), 3) if len(outcomes) >= MIN_ANSWERS else None
+        s.score = round(weighted_score(outcomes), 3) if len(outcomes) >= MIN_ANSWERS else None
         if s.score is not None and s.score >= SOLID:
             s.status = "solid"
         elif s.answers:
