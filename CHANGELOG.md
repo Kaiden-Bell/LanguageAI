@@ -2,7 +2,7 @@
 
 ## 1.0.0 (2026-11-15)
 
-The first release. Everything below is new since the Level 1 prototype. Design notes: [docs/ROADMAP.md](docs/ROADMAP.md), [docs/GUIDED_STUDY.md](docs/GUIDED_STUDY.md) and [docs/MVP_DESIGN.md](docs/MVP_DESIGN.md).
+The first release. Everything below is new since the Level 1 prototype. Design notes: [docs/ROADMAP.md](docs/ROADMAP.md), [docs/GUIDED_STUDY.md](https://github.com/Kaiden-Bell/LanguageAI/blob/v1.0.0/docs/GUIDED_STUDY.md) and [docs/MVP_DESIGN.md](docs/MVP_DESIGN.md).
 
 ### Study
 

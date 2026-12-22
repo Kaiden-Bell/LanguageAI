@@ -169,12 +169,12 @@ cd src/speech && python3.12 -m venv .venv && .venv/bin/pip install -r requiremen
 cd src/frontend/spanish-ranked && npm ci && npm run dev
 ```
 
-Grading quality is measured with `eval/grading/run_grading_eval.py`; see [eval/grading/README.md](eval/grading/README.md). The roadmap is in [docs/ROADMAP.md](docs/ROADMAP.md); smaller ideas live in [docs/backlog-learning.md](docs/backlog-learning.md) and [docs/backlog-scenes.md](docs/backlog-scenes.md).
+Grading quality is measured with `eval/grading/run_grading_eval.py`; see [eval/grading/README.md](eval/grading/README.md). The roadmap is in [docs/ROADMAP.md](docs/ROADMAP.md); ideas and planned work are tracked in [GitHub issues](https://github.com/Kaiden-Bell/LanguageAI/issues).
 
 ## Known limitations
 
 - Free-sentence grading by the model is not perfectly repeatable: in testing, about 1 answer in 74 was paid XP it should not have been. Rank is an activity rank, not a proficiency claim.
 - Grading free sentences is slow on CPU-only hosts (see above). It runs in the background, so you can keep using the app meanwhile.
 - One owner account only. Study sessions can be deleted but not edited.
-- Listening questions and lesson audio need a Spanish voice in your browser. A self-hosted voice is planned for 1.1.
+- Listening questions need a Spanish voice in your browser. A self-hosted voice is planned for 1.1.
 - Speaking is assessed by reading aloud only, so far. Its scoring thresholds are a first guess, to be tuned on real recordings. Spoken free answers are planned (see [ROADMAP.md](docs/ROADMAP.md)).
