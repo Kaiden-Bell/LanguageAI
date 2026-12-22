@@ -15,7 +15,7 @@ import Toast from './Toast'
 import Warmup from './Warmup'
 import WordBank from './WordBank'
 
-type View = 'dashboard' | 'history' | 'new' | 'quiz' | 'words' | 'warmup' | 'boss' | 'settings'
+type View = 'dashboard' | 'analytics' | 'history' | 'new' | 'quiz' | 'words' | 'warmup' | 'boss' | 'settings'
 
 const NAV: { view: View; label: string }[] = [
   { view: 'dashboard', label: 'Dashboard' },
@@ -24,6 +24,9 @@ const NAV: { view: View; label: string }[] = [
   { view: 'words', label: 'Words' },
   { view: 'history', label: 'History' },
 ]
+
+/** Pages without their own nav item, and the item to mark as current while they are open. */
+const NAV_PARENT: Partial<Record<View, View>> = { analytics: 'dashboard' }
 
 const KIND_LABEL: Record<GradedNotice['kind'], string> = { QUICK: 'Quiz', WARMUP: 'Warm-up', BOSS: 'Boss battle' }
 const POLL_MS = 5000
@@ -104,7 +107,7 @@ function App() {
   // undefined = still checking for an existing session, null = signed out.
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [unreachable, setUnreachable] = useState(false)
-  const [view, setView] = useState<View | 'analytics'>('dashboard')
+  const [view, setView] = useState<View>('dashboard')
   const [notice, setNotice] = useState<string>()
   const [wordId, setWordId] = useState<number | null>(null)
   const [quizId, setQuizId] = useState<number | null>(null)
@@ -152,7 +155,7 @@ function App() {
     setWordId(id)
   }
 
-  function go(next: typeof view) {
+  function go(next: View) {
     setNotice(undefined)
     setWordId(null)
     setQuizId(null)
@@ -263,7 +266,7 @@ function App() {
           <>
             <nav className="nav" aria-label="Primary">
               {NAV.map((n) => (
-                <button key={n.view} aria-current={view === n.view || (view === 'analytics' && n.view === 'dashboard') ? 'page' : undefined}
+                <button key={n.view} aria-current={(NAV_PARENT[view] ?? view) === n.view ? 'page' : undefined}
                   onClick={() => go(n.view)}>
                   {n.label}
                   {n.view === 'quiz' && signedIn && grading.length > 0 && (

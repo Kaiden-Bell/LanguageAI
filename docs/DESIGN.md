@@ -101,7 +101,7 @@ Dark only (`color-scheme: dark`). There is no light theme.
 ## Rules
 
 - No kicker or eyebrow above headings. No progress rings or sparklines. No rows of icon cards.
-- Ship no placeholders. Features that aren't built (challenges, speaking) get no nav item or button. "Quick Assessment" is the secondary dashboard CTA now that quizzes exist.
+- Ship no placeholders. Features that aren't built (such as challenges) get no nav item or button. "Quick Assessment" is the secondary dashboard CTA now that quizzes exist.
 - Skills read "Not yet assessed" until there is real assessment data. Never show an invented CEFR level.
 - Rank is an activity rank, not a proficiency claim.
 - Keep the focus ring visible (2px accent). `prefers-reduced-motion` turns off all transitions and animations.
