@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, type Assessment as AssessmentData, type AssessmentSummary, type Outcome, type QuizFocus } from './api'
+import { api, ApiError, type Assessment as AssessmentData, type AssessmentSummary, type Outcome, type QuizFocus, type QuizPeriodDays } from './api'
 import { OUTCOME_LABEL, SKILL_LABEL } from './labels'
 import ProgressRecap from './ProgressRecap'
 import Question from './Question'
@@ -283,6 +283,7 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
   const voice = useSpanishVoice()
   const [quiz, setQuiz] = useState<AssessmentData | null>(null)
   const [focus, setFocus] = useState<QuizFocus>('MIXED')
+  const [periodDays, setPeriodDays] = useState<QuizPeriodDays>()
   const [loading, setLoading] = useState(!!initialId)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; needsStudy?: boolean } | null>(null)
@@ -314,7 +315,7 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
     setBusy(true)
     setError(null)
     try {
-      setQuiz(await api.createAssessment({ focus, listening: voice.available }))
+      setQuiz(await api.createAssessment({ focus, period_days: periodDays, listening: voice.available }))
     } catch (err) {
       setError({
         message: err instanceof ApiError ? err.message : 'Could not create a quiz.',
@@ -335,16 +336,31 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
     <>
       <header className="page-head">
         <h1>Quiz</h1>
-        <p className="lede">Five short questions from your word bank. Most are checked instantly; the words you miss come back sooner.</p>
+        <p className="lede">Practise words from your word bank. Words you miss come back sooner.</p>
       </header>
       <div className="form">
-        <label className="field">
-          <span>Practise</span>
-          <select value={focus} onChange={(e) => setFocus(e.target.value as QuizFocus)}>
-            {FOCUS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </select>
-        </label>
-        <p className="hint">{chosen.hint}.</p>
+        <div className="row2 quiz-options">
+          <div className="field">
+            <label htmlFor="quiz-focus">Practise</label>
+            <select id="quiz-focus" value={focus} onChange={(e) => setFocus(e.target.value as QuizFocus)} aria-describedby="focus-hint">
+              {FOCUS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+            </select>
+            <small className="hint" id="focus-hint">{chosen.hint}.</small>
+          </div>
+          <div className="field">
+            <label htmlFor="quiz-period">Study period</label>
+            <select id="quiz-period" value={periodDays ?? ''} aria-describedby="period-hint"
+              onChange={(e) => setPeriodDays(e.target.value ? Number(e.target.value) as QuizPeriodDays : undefined)}>
+              <option value="">All time</option>
+              {[7, 14, 30].map((days) => <option key={days} value={days}>Last {days} days</option>)}
+            </select>
+            <small className="hint" id="period-hint">
+              {periodDays
+                ? 'Words you logged in this period come first. Older words fill any gaps.'
+                : 'Mix new words with words due for review.'}
+            </small>
+          </div>
+        </div>
         {voice.checked && !voice.available && (
           <p className="hint">This browser has no Spanish voice, so quizzes here skip listening questions.</p>
         )}

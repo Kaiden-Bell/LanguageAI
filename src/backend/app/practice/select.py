@@ -25,13 +25,15 @@ def pick(entries: list[EntryCtx], now: datetime, n: int, rng: random.Random, *, 
     fresh = sorted((e for e in usable if e.tested == 0), key=lambda e: e.last_seen_at or e.created_at, reverse=True)
 
     chosen: list[EntryCtx] = []
+    chosen_ids: set[int] = set()
 
     def take(group, limit):
         for e in group:
             if len(chosen) >= n or limit <= 0:
                 return
-            if e not in chosen:
+            if e.id not in chosen_ids:
                 chosen.append(e)
+                chosen_ids.add(e.id)
                 limit -= 1
 
     take(weak, max(1, n // 2))

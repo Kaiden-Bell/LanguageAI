@@ -8,11 +8,12 @@ import json
 import random
 import sqlite3
 from collections import Counter
-from datetime import datetime, timezone
+from collections.abc import Iterator
+from datetime import datetime, timedelta, timezone
 
-from .. import rules
+from .. import db, rules
 from ..lexicon.verbs import VerbData
-from .context import load_entries
+from .context import EntryCtx, load_entries
 from .select import pick
 from .templates import BUILDERS, LISTENING_TYPES, MODALITY, Item, Pool
 
@@ -36,8 +37,32 @@ class NeedsModel(Exception):
     """Sentence practice was asked for while the model is down."""
 
 
+def _candidate_passes(entries: list[EntryCtx], now: datetime, n: int, rng: random.Random,
+                      period_days: int | None, per_entry: int) -> Iterator[tuple[list[EntryCtx], bool]]:
+    """Relax variety within the selected period before trying older review words."""
+    if period_days is None:
+        groups = [entries]
+    else:
+        cutoff = db.utc_timestamp(now - timedelta(days=period_days))
+        recent, other = [], []
+        for entry in entries:
+            if entry.last_seen_at and entry.last_seen_at >= cutoff:
+                recent.append(entry)
+            else:
+                other.append(entry)
+        groups = [recent, other]
+
+    for group in groups:
+        # A narrow focus may rule out many entries. Try the entire period before falling back.
+        candidates = pick(group, now, n * 3 if period_days is None else len(group), rng)
+        yield candidates, True
+        for _ in range(per_entry):
+            yield candidates, False
+
+
 def choose_items(entries, *, n: int, focus: str, listening: bool, allow_write: bool, now: datetime,
-                 rng: random.Random, only: set[str] | None = None, per_entry: int = 1) -> list[Item]:
+                 rng: random.Random, only: set[str] | None = None, per_entry: int = 1,
+                 period_days: int | None = None) -> list[Item]:
     """per_entry > 1 lets an entry come back as a different question type in the same quiz. Guided
     units use it: new material needs several retrievals per session, review needs only one."""
     allowed = set(only) if only else set(FOCUS_TYPES[focus])
@@ -53,16 +78,15 @@ def choose_items(entries, *, n: int, focus: str, listening: bool, allow_write: b
 
     pool = Pool(entries)
     used, by_modality, items, previous = Counter(), Counter(), [], None
-    candidates = pick(entries, now, n * 3, rng)
     asked: Counter = Counter()  # questions per entry
     asked_types: set[tuple[int, str]] = set()
     # First pass keeps the quiz varied; the second lets entries that only fit an already-used type in,
     # so a small bank isn't turned away. An entry gets at most per_entry questions, each of a
     # different type: no padding.
-    for strict in (True,) + (False,) * per_entry:
+    for candidates, strict in _candidate_passes(entries, now, n, rng, period_days, per_entry):
         for entry in candidates:
             if len(items) >= n:
-                break
+                return items
             if asked[entry.id] >= per_entry:
                 continue
             limit = max_per_type if strict else n
@@ -111,7 +135,8 @@ def save(conn: sqlite3.Connection, user_id: int, items: list[Item], *, kind: str
 
 def compose(conn: sqlite3.Connection, verbs: VerbData, user_id: int, *, kind: str = "QUICK", focus: str = "MIXED",
             listening: bool = True, model_ok: bool = True, n: int | None = None,
-            rng: random.Random | None = None, now: datetime | None = None) -> int:
+            rng: random.Random | None = None, now: datetime | None = None,
+            period_days: int | None = None) -> int:
     rng = rng or random.Random()
     now = now or datetime.now(timezone.utc)
     if focus == "SENTENCES" and not model_ok:
@@ -119,7 +144,7 @@ def compose(conn: sqlite3.Connection, verbs: VerbData, user_id: int, *, kind: st
     n = n or (rules.SENTENCE_QUIZ_ITEMS if focus == "SENTENCES" else rules.QUIZ_ITEMS)
     entries = load_entries(conn, verbs, user_id)
     items = choose_items(entries, n=n, focus=focus, listening=listening,
-                         allow_write=model_ok and kind == "QUICK", now=now, rng=rng)
+                         allow_write=model_ok and kind == "QUICK", now=now, rng=rng, period_days=period_days)
     if len(items) < min(MIN_ITEMS, n):
         if not entries:
             raise NotEnoughMaterial("Log a study session first: quizzes are built from the words you have studied.")

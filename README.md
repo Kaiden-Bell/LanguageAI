@@ -28,11 +28,12 @@ If you already run Ollama on the host, skip `--profile ollama` and the `pull`, a
 
 ## Using it
 
-1. **Start Study Session**: enter the duration, activity, context, 3–5 words or phrases, and 2–3 sentences you wrote.
-1. **Guided** is an optional path of 48 units, from greetings to the subjunctive. Each unit has a short textbook lesson, a form to log it, and a quiz on its words and tenses. Your self-study counts toward it. Each Spanish line of a lesson has a ▶ button to hear it in your browser's Spanish voice, and you can select any text and press **Hear**. See [docs/GUIDED_STUDY.md](docs/GUIDED_STUDY.md), including how to add your own textbook as a content pack.
+1. **Study** opens a self-study log with Speaking selected. Record the activity, duration and what you talked about or studied. Add one word or phrase and a Spanish sentence of your own. You can add up to five terms and three sentences.
 2. **Words** is your word bank. Search it, open a word to see what the form you met means, its conjugation table, examples and your history with it, and add your own translation. Each term you type in the study form shows a quick lookup as you type.
 3. **History** lists everything you logged. Delete a session logged by mistake: its XP is taken back, and words that only it added leave the word bank. Quiz results stay.
-4. **Quiz** builds five short questions from your word bank, mixing types:
+4. **Quiz** draws from the whole word bank by default. Choose the last 7, 14 or 30 days under **Study period** to practise words you logged during that time first. Logging a new form of a familiar verb brings it back into that period. Older words fill any gaps.
+
+   A mixed quiz asks five questions by default and can include
    - meanings
    - who and when (which person and tense a form is)
    - conjugating

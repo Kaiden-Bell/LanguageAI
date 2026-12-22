@@ -34,6 +34,18 @@ def test_valid_session_is_saved_and_returned(authed, raw_db):
     assert raw_db.execute("SELECT COUNT(*) FROM study_terms").fetchone()[0] == 3
 
 
+def test_one_phrase_and_one_sentence_save_a_conversation(authed):
+    data = payload(activity_type="SPEAKING", duration_minutes=2, context_text="Talking about family",
+                   terms=["te extrañan - they miss you"], sentences=["Mis padres te extrañan."])
+    r = authed.post("/api/study-sessions", json=data)
+    assert r.status_code == 201 and r.json()["award"]["awarded_xp"] > 0
+    session = authed.get("/api/study-sessions").json()["items"][0]
+    assert all(session[key] == value for key, value in data.items())
+    bank = {item["headword"]: item for item in authed.get("/api/bank").json()["items"]}
+    assert bank["extrañar"]["forms_seen"] == ["extrañan"]
+    assert bank["te extrañan"]["translation"] == "they miss you"
+
+
 def test_original_text_is_preserved_and_concepts_are_shared(authed, raw_db):
     authed.post("/api/study-sessions", json=payload(terms=["  Poder ", "viajar", "la maleta"]))
     authed.post("/api/study-sessions", json=payload(terms=["PODER", "comer", "el  tren"]))
@@ -46,9 +58,10 @@ def test_original_text_is_preserved_and_concepts_are_shared(authed, raw_db):
 
 
 INVALID = {
-    "too few terms": {"terms": ["a", "b"]},
+    "too few terms": {"terms": []},
     "too many terms": {"terms": list("abcdef")},
-    "too few sentences": {"sentences": ["Uno."]},
+    "too few sentences": {"sentences": []},
+    "blank sentence": {"sentences": ["   "]},
     "too many sentences": {"sentences": ["Uno.", "Dos.", "Tres.", "Cuatro."]},
     "blank term": {"terms": ["poder", "   ", "viajar"]},
     "duplicate terms": {"terms": ["Poder", "poder", "viajar"]},

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ACTIVITY_TYPES, api, ApiError, type Award, type StudySession } from './api'
+import { ACTIVITY_TYPES, api, ApiError, type Award } from './api'
 import { PreviewChip } from './TermPreview'
 import { useTermPreview } from './useTermPreview'
 
@@ -7,11 +7,6 @@ const MAX_TERMS = 5
 const MAX_SENTENCES = 3
 
 const label = (s: string) => s.charAt(0) + s.slice(1).toLowerCase()
-
-const MODES: { value: StudySession['mode']; label: string }[] = [
-  { value: 'SELF_STUDY', label: 'Self-study' },
-  { value: 'GUIDED_STUDY', label: 'Guided study' },
-]
 
 function TermInput({ value, index, keepPhrase, onChange, onKeepPhrase }: {
   value: string
@@ -24,8 +19,8 @@ function TermInput({ value, index, keepPhrase, onChange, onKeepPhrase }: {
   const multiword = !!preview && preview.kind === 'PHRASE' && !preview.english_only
   return (
     <div className="term-input">
-      <input value={value} maxLength={200} aria-label={`Word or phrase ${index + 1}`} lang="es"
-        placeholder={index === 0 ? 'e.g. extrañan, or te extraño - I miss you' : undefined}
+      <input value={value} maxLength={200} aria-label={`Word or phrase ${index + 1}`} lang="es" autoFocus={index > 0}
+        placeholder={index === 0 ? 'te extraño - I miss you' : undefined}
         onChange={(e) => onChange(e.target.value)} />
       <PreviewChip preview={preview} />
       {multiword && (
@@ -38,49 +33,36 @@ function TermInput({ value, index, keepPhrase, onChange, onKeepPhrase }: {
   )
 }
 
-/** A lesson from the Guided syllabus: the session is tagged with its unit. */
-export type GuidedContext = { unitId: string; n: number; title: string; keyWords: string[] }
-
-export default function NewSession({ onSaved, guided, onCancel }: {
-  onSaved: (award: Award) => void
-  guided?: GuidedContext
-  onCancel?: () => void
-}) {
-  const [mode, setMode] = useState<StudySession['mode']>(guided ? 'GUIDED_STUDY' : 'SELF_STUDY')
-  const [activity, setActivity] = useState<string>('READING')
+export default function NewSession({ onSaved }: { onSaved: (award: Award) => void }) {
+  const [activity, setActivity] = useState('SPEAKING')
   const [minutes, setMinutes] = useState('20')
-  const [context, setContext] = useState(guided ? `Guided lesson ${guided.n}: ${guided.title}` : '')
-  const [terms, setTerms] = useState<string[]>(Array(MAX_TERMS).fill(''))
-  const [sentences, setSentences] = useState<string[]>(Array(MAX_SENTENCES).fill(''))
-  const [wordsOnly, setWordsOnly] = useState<boolean[]>(Array(MAX_TERMS).fill(false))
+  const [context, setContext] = useState('')
+  const [terms, setTerms] = useState([{ text: '', keepPhrase: true }])
+  const [sentences, setSentences] = useState([''])
   const [errors, setErrors] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
 
-  const setAt = (list: string[], set: (l: string[]) => void, i: number, v: string) =>
-    set(list.map((x, j) => (j === i ? v : x)))
-
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const cleanTerms = terms.map((t) => t.trim()).filter(Boolean)
+    const cleanTerms = terms.filter((t) => t.text.trim())
     const cleanSentences = sentences.map((s) => s.trim()).filter(Boolean)
     // The server is the authority; these checks just save a round trip.
     const problems: string[] = []
-    if (cleanTerms.length < 3) problems.push('Enter at least 3 words or phrases.')
-    if (cleanSentences.length < 2) problems.push('Write at least 2 sentences.')
+    if (!cleanTerms.length) problems.push('Enter a word or phrase.')
+    if (!cleanSentences.length) problems.push('Write a sentence in Spanish.')
     if (problems.length) return setErrors(problems)
 
     setBusy(true)
     setErrors([])
     try {
       const saved = await api.createSession({
-        mode,
+        mode: 'SELF_STUDY',
         activity_type: activity,
         duration_minutes: Number(minutes),
         context_text: context,
-        terms: cleanTerms,
+        terms: cleanTerms.map((t) => t.text.trim()),
         sentences: cleanSentences,
-        words_only: terms.filter((t, i) => wordsOnly[i] && t.trim()).map((t) => t.trim()),
-        ...(guided ? { unit_id: guided.unitId } : {}),
+        words_only: cleanTerms.filter((t) => !t.keepPhrase).map((t) => t.text.trim()),
       })
       onSaved(saved.award)
     } catch (err) {
@@ -92,36 +74,12 @@ export default function NewSession({ onSaved, guided, onCancel }: {
   return (
     <>
       <header className="page-head">
-        {onCancel && <button className="btn ghost back" onClick={onCancel}>← Back to the lesson</button>}
-        <h1>{guided ? 'Log this lesson' : 'Log a study session'}</h1>
-        <p className="lede">
-          {guided
-            ? 'Note the words from this lesson you want to keep, then write two or three sentences of your own that use what it taught.'
-            : 'Record what you studied, the words you picked up, and a few sentences of your own.'}
-        </p>
+        <h1>Log a study session</h1>
+        <p className="lede">One word or phrase and a sentence of your own are enough.</p>
       </header>
 
       <form className="form" onSubmit={submit}>
-        {guided ? (
-          guided.keyWords.length > 0 && (
-            <p className="hint">
-              Key words in this unit: <span lang="es">{guided.keyWords.join(', ')}</span>. Logging some of them lets you practise the unit.
-            </p>
-          )
-        ) : (
-          <div className="field">
-            <span id="mode-label">Mode</span>
-            <div className="seg" role="group" aria-labelledby="mode-label">
-              {MODES.map((m) => (
-                <button type="button" key={m.value} aria-pressed={mode === m.value} onClick={() => setMode(m.value)}>
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="row2">
+        <div className="row2 session-details">
           <label className="field">
             <span>Activity</span>
             <select value={activity} onChange={(e) => setActivity(e.target.value)}>
@@ -137,26 +95,38 @@ export default function NewSession({ onSaved, guided, onCancel }: {
         </div>
 
         <label className="field">
-          <span>What did you study?</span>
-          <textarea value={context} onChange={(e) => setContext(e.target.value)} maxLength={2000} rows={3} required
-            placeholder="e.g. Read a news article about travel" />
+          <span>What did you talk about or study?</span>
+          <textarea value={context} onChange={(e) => setContext(e.target.value)} maxLength={2000} rows={2} required
+            placeholder="We talked about missing family." />
         </label>
 
         <fieldset className="group">
-          <legend>Words or phrases you learned (3–5). Add your meaning after a dash if you like.</legend>
+          <legend>What words or phrases did you learn?</legend>
+          <p className="hint">You can add a meaning after a dash.</p>
           {terms.map((t, i) => (
-            <TermInput key={i} index={i} value={t} keepPhrase={!wordsOnly[i]}
-              onChange={(v) => setAt(terms, setTerms, i, v)}
-              onKeepPhrase={(keep) => setWordsOnly(wordsOnly.map((x, j) => (j === i ? !keep : x)))} />
+            <TermInput key={i} index={i} value={t.text} keepPhrase={t.keepPhrase}
+              onChange={(text) => setTerms(terms.map((term, j) => i === j ? { ...term, text } : term))}
+              onKeepPhrase={(keepPhrase) => setTerms(terms.map((term, j) => i === j ? { ...term, keepPhrase } : term))} />
           ))}
+          {terms.length < MAX_TERMS && (
+            <button type="button" className="btn ghost" onClick={() => setTerms([...terms, { text: '', keepPhrase: true }])}>
+              + Add a word or phrase
+            </button>
+          )}
         </fieldset>
 
         <fieldset className="group">
-          <legend>Your own sentences in Spanish (2–3)</legend>
+          <legend>How would you use it in another sentence?</legend>
           {sentences.map((s, i) => (
-            <input key={i} value={s} maxLength={300} aria-label={`Sentence ${i + 1}`}
-              onChange={(e) => setAt(sentences, setSentences, i, e.target.value)} />
+            <input key={i} value={s} maxLength={300} aria-label={`Sentence ${i + 1}`} lang="es" autoFocus={i > 0}
+              placeholder={i === 0 ? 'Te extraño mucho, mamá.' : undefined}
+              onChange={(e) => setSentences(sentences.map((sentence, j) => i === j ? e.target.value : sentence))} />
           ))}
+          {sentences.length < MAX_SENTENCES && (
+            <button type="button" className="btn ghost" onClick={() => setSentences([...sentences, ''])}>
+              + Add a sentence
+            </button>
+          )}
         </fieldset>
 
         {errors.length > 0 && (
@@ -165,7 +135,7 @@ export default function NewSession({ onSaved, guided, onCancel }: {
           </ul>
         )}
         <div className="actions">
-          <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Saving…' : guided ? 'Save lesson' : 'Save session'}</button>
+          <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save session'}</button>
         </div>
       </form>
     </>
