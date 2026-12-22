@@ -121,3 +121,29 @@ def test_session_deletion_keeps_earned_rank_and_skips_grandfathered_dates(authed
     assert body["milestones"][1]["promoted_on"] is None
     assert body["milestones"][-1]["promoted_on"] == "2026-03-16"
     assert analytics.report(raw_db, 1, "7d", NOW, TZ).milestones[-1].promoted_on == date(2026, 3, 15)
+
+
+def test_daily_views_follow_each_award_day_after_a_timezone_change(authed, raw_db):
+    def logged(when, minutes, award_tz):
+        stamp = db.utc_timestamp(when)
+        with raw_db:
+            session_id = raw_db.execute(
+                "INSERT INTO study_sessions (user_id, language_code, mode, activity_type, duration_minutes,"
+                " context_text, created_at, completed_at) VALUES (1, 'es', 'SELF_STUDY', 'SPEAKING', ?, 'chat', ?, ?)",
+                (minutes, stamp, stamp),
+            ).lastrowid
+            progression.award_xp(raw_db, 1, "STUDY_SESSION", session_id, progression.session_base_xp(minutes),
+                                 when, award_tz)
+
+    # Awarded under Tokyo time: already March 16 there, so a day ahead of Chicago's today.
+    logged(NOW, 20, ZoneInfo("Asia/Tokyo"))
+    # Awarded under UTC on March 9, but still March 8 in Chicago: the first day of the 7-day window.
+    first = datetime.combine(date(2026, 3, 9), datetime.min.time(), TZ).astimezone(timezone.utc)
+    logged(first - timedelta(seconds=1), 15, ZoneInfo("UTC"))
+
+    report = analytics.report(raw_db, 1, "7d", NOW, TZ)
+    assert report.series[0].start == date(2026, 3, 9) and report.series[-1].start == date(2026, 3, 15)
+    assert (report.series[0].study_minutes, report.series[-1].study_minutes) == (15, 20)
+    assert report.series[0].xp > 0 and report.series[-1].xp > 0
+    assert report.summary.sessions == 2 and report.summary.study_minutes == 35
+    assert report.summary.xp == report.progress.total_xp

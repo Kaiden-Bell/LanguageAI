@@ -26,36 +26,41 @@ def report(conn: sqlite3.Connection, user_id: int, period: AnalyticsPeriod, now:
     today = now.astimezone(tz).date()
     monthly = period == "all"
     first = date.min if monthly else today - timedelta(days=6 if period == "7d" else 29)
-    last = date.max if monthly else today
     points: dict[date, AnalyticsPoint] = {}
 
     def point(day: date) -> AnalyticsPoint:
-        key = day.replace(day=1) if monthly else day
+        # After a timezone change an award's original local day may be ahead of today. Daily windows
+        # count it today rather than drop it; all time keeps its month.
+        key = day.replace(day=1) if monthly else min(day, today)
         if key not in points:
             points[key] = AnalyticsPoint(start=key)
         return points[key]
 
     # Use each award's original local day, including after a timezone setting change.
     for day, xp in conn.execute(
-        "SELECT local_date, SUM(awarded_xp) FROM xp_events WHERE user_id = ? AND local_date BETWEEN ? AND ?"
-        " GROUP BY local_date", (user_id, first.isoformat(), last.isoformat())
+        "SELECT local_date, SUM(awarded_xp) FROM xp_events WHERE user_id = ? AND local_date >= ?"
+        " GROUP BY local_date", (user_id, first.isoformat())
     ):
         point(date.fromisoformat(day)).xp += xp
 
+    # A session belongs to the same day as its XP award, so both charts agree after a timezone
+    # change. A session with no award falls back to its timestamp in the current timezone.
     sessions = 0
-    for stamp, minutes in conn.execute(
-        "SELECT COALESCE(completed_at, created_at), duration_minutes FROM study_sessions WHERE user_id = ?", (user_id,)
+    for stamp, minutes, award_day in conn.execute(
+        "SELECT COALESCE(s.completed_at, s.created_at), s.duration_minutes, NULLIF(x.local_date, '')"
+        " FROM study_sessions s LEFT JOIN xp_events x"
+        " ON x.user_id = s.user_id AND x.source_type = 'STUDY_SESSION' AND x.source_id = s.id"
+        " WHERE s.user_id = ?", (user_id,)
     ):
-        day = datetime.fromisoformat(stamp).astimezone(tz).date()
-        if first <= day <= last:
+        day = date.fromisoformat(award_day) if award_day else datetime.fromisoformat(stamp).astimezone(tz).date()
+        if day >= first:
             point(day).study_minutes += minutes
             sessions += 1
 
     # Keep inactive days/months on the axis. An empty lifetime has no first month.
     series = []
     day = min(points, default=None) if monthly else first
-    # After a timezone change an award's original local day may be ahead of today.
-    end = max(today, max(points, default=today))
+    end = max(today, max(points, default=today))  # Only all time can have a month past today's.
     while day is not None and day <= end:
         series.append(point(day))
         day = (day + timedelta(days=32)).replace(day=1) if monthly else day + timedelta(days=1)

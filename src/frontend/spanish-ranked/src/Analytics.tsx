@@ -125,18 +125,20 @@ function ActivityChart({ metric, series, monthly, selected, onSelect }: ChartPro
 
 function Trends({ report }: { report: AnalyticsReport }) {
   const { series, summary, period } = report
-  const [selected, setSelected] = useState<number | null>(null)
+  // Remember the selected date, not its position: a refresh after midnight shifts the window by a day.
+  const [selected, setSelected] = useState<string | null>(null)
   if (!summary.sessions && !summary.xp) {
     return <p className="meta analytics-empty">{period === 'all' || report.progress.total_xp === 0
       ? 'Log a study session or earn XP to see your first trends.'
       : 'No study sessions or XP in this period. Select All time to check your full history.'}</p>
   }
-  const last = series.length - 1
+  const found = series.findIndex((p) => p.start === selected)
+  const index = found === -1 ? series.length - 1 : found
   return (
     <div className="analytics-charts">
       {(['xp', 'study_minutes'] as const).map((metric) => (
         <ActivityChart key={metric} metric={metric} series={series} monthly={period === 'all'}
-          selected={Math.min(selected ?? last, last)} onSelect={setSelected} />
+          selected={index} onSelect={(i) => setSelected(series[i].start)} />
       ))}
     </div>
   )
@@ -218,18 +220,20 @@ export default function Analytics({ refresh, onBack, onBoss }: {
           </div>
         </div>
       </header>
-      {error ? (
+      {error && (
         <div className="error" role="alert">
-          <p>{error}</p>
+          <p>{error}{data && ' Showing the figures loaded earlier.'}</p>
           <button className="btn" onClick={() => { setError(''); setRetry(retry + 1) }}>Retry</button>
         </div>
-      ) : data ? (
+      )}
+      {/* A failed refresh keeps the report already on screen. */}
+      {data ? (
         <>
           <Overview summary={data.summary} />
           <Trends key={period} report={data} />
           <RankHistory report={data} onBoss={onBoss} />
         </>
-      ) : <p className="status" role="status">Loading analytics…</p>}
+      ) : !error && <p className="status" role="status">Loading analytics…</p>}
     </>
   )
 }
