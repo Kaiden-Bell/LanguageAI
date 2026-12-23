@@ -253,6 +253,55 @@ def reparse_all(conn: sqlite3.Connection, verbs: VerbData) -> int:
     return changed
 
 
+def _reread(word: dict, verbs: VerbData) -> dict | None:
+    """A saved reading of a word whose form is now read as another verb, or None if it still stands."""
+    if word.get("pos") != "VERB":
+        return None
+    head = analyze(word["surface"], verbs).head
+    if head is None or head.pos != "VERB" or word["lemma"] not in head.alternatives:
+        return None
+    return {**word, **head.to_json()}
+
+
+def regroup_verbs(conn: sqlite3.Connection, verbs: VerbData) -> int:
+    """One-time repair after rare verbs stopped winning: forms filed under one join the verb they belong to,
+    with their practice history and quiz answers. Returns how many forms moved."""
+    if not verbs.available:
+        return 0
+    moved = 0
+    with conn:
+        forms = conn.execute(
+            "SELECT f.bank_entry_id, f.form, f.analysis_json, f.first_seen_at, e.kind, e.user_id, e.created_at"
+            " FROM bank_forms f JOIN bank_entries e ON e.id = f.bank_entry_id").fetchall()
+        for f in forms:
+            entry_id, saved = f["bank_entry_id"], json.loads(f["analysis_json"])
+            this_form = (entry_id, f["form"])
+            if f["kind"] == "PHRASE":
+                words = saved.get("words", [])
+                reread = [_reread(w, verbs) or w for w in words]
+                if reread != words:
+                    conn.execute("UPDATE bank_forms SET analysis_json = ? WHERE bank_entry_id = ? AND form = ?",
+                                 (json.dumps({**saved, "words": reread}, ensure_ascii=False), *this_form))
+                continue
+            word = _reread(saved, verbs)
+            if word is None:
+                continue
+            target = ensure_word_entry(conn, f["user_id"], ensure_lexeme(conn, word["lemma"], "VERB"), f["created_at"])
+            if target == entry_id:
+                continue
+            _form(conn, target, f["form"], word, f["first_seen_at"])
+            conn.execute("DELETE FROM bank_forms WHERE bank_entry_id = ? AND form = ?", this_form)
+            conn.execute("INSERT OR IGNORE INTO bank_entry_concepts (bank_entry_id, concept_id, role)"
+                         " SELECT ?, concept_id, role FROM bank_entry_concepts WHERE bank_entry_id = ?", (target, entry_id))
+            moved += 1
+            # Emptied, the wrong entry goes. With other forms left it is a verb they did log, and keeps its history.
+            if not conn.execute("SELECT 1 FROM bank_forms WHERE bank_entry_id = ?", (entry_id,)).fetchone():
+                _merge_stats(conn, target, entry_id)
+                conn.execute("UPDATE assessment_items SET bank_entry_id = ? WHERE bank_entry_id = ?", (target, entry_id))
+                conn.execute("DELETE FROM bank_entries WHERE id = ?", (entry_id,))
+    return moved
+
+
 def forget_terms(conn: sqlite3.Connection, user_id: int, concept_ids: list[int]) -> int:
     """A deleted session's terms leave the bank, unless another session logged them too. Phrases those
     terms made go with them, and so does any word nothing else points at. Runs inside the caller's

@@ -508,6 +508,51 @@ def test_startup_repairs_terms_saved_before_parsing(settings):
         client.__exit__(None, None, None)
 
 
+@pytest.mark.parametrize("form,lemma", [
+    ("eres", "ser"), ("era", "ser"), ("haciendo", "hacer"), ("veo", "ver"), ("creo", "creer"), ("siento", "sentir"),
+    ("fui", "ir"), ("ven", "venir"), ("sé", "saber"), ("crea", "crear"), ("sentado", "sentar"),
+])
+def test_a_shared_form_is_read_as_the_verb_people_mean(verbs, form, lemma):
+    assert analyze(form, verbs).head.lemma == lemma
+
+
+def test_startup_moves_forms_from_a_rare_verb_to_the_real_one(settings, monkeypatch):
+    client = make_client(settings, sources(enabled=False))
+    monkeypatch.setattr("app.lexicon.verbs._RARE", frozenset())  # as it was read before
+    monkeypatch.setattr("app.lexicon.verbs._USUALLY", {})
+    add(client, "ser", "que eres mía", "haciendo", "sentado", "siento")
+    client.__exit__(None, None, None)
+    monkeypatch.undo()
+    with closing(db.connect(settings.db_path)) as conn, conn:
+        def entry_of(lemma):
+            return conn.execute("SELECT e.* FROM bank_entries e JOIN lexemes l ON l.id = e.lexeme_id WHERE l.lemma = ?",
+                                (lemma,)).fetchone()
+        wrong = entry_of("erar")["id"]
+        conn.execute("UPDATE bank_entries SET hits = 2, user_translation = 'you are' WHERE id = ?", (wrong,))
+        conn.execute("UPDATE bank_entries SET misses = 1 WHERE id = ?", (entry_of("ser")["id"],))
+        conn.execute("INSERT INTO assessments (user_id, language_code, status) VALUES (1, 'es', 'GENERATED')")
+        conn.execute("INSERT INTO assessment_items (assessment_id, prompt, expected_criteria_json, bank_entry_id)"
+                     " VALUES (last_insert_rowid(), 'x', '{}', ?)", (wrong,))
+        conn.execute("INSERT OR IGNORE INTO pending_jobs VALUES ('regroup_verbs')")
+    client = make_client(settings, sources(enabled=False))
+    client.__exit__(None, None, None)
+    with closing(db.connect(settings.db_path)) as conn:
+        ser = entry_of("ser")
+        assert (ser["hits"], ser["misses"], ser["user_translation"]) == (2, 1, "you are")
+        assert entry_of("erar") is None and entry_of("hacendar") is None and entry_of("hacer")
+        assert [r[0] for r in conn.execute("SELECT bank_entry_id FROM assessment_items")] == [ser["id"]]
+        by_verb = {tuple(r) for r in conn.execute(
+            "SELECT l.lemma, f.form FROM bank_forms f JOIN bank_entries e ON e.id = f.bank_entry_id"
+            " JOIN lexemes l ON l.id = e.lexeme_id")}
+        assert {("ser", "ser"), ("ser", "eres"), ("sentar", "sentado"), ("sentir", "siento")} <= by_verb
+        assert ("sentar", "siento") not in by_verb
+        phrase = conn.execute("SELECT f.analysis_json FROM bank_forms f JOIN bank_entries e ON e.id = f.bank_entry_id"
+                              " WHERE e.kind = 'PHRASE'").fetchone()[0]
+        assert [w["lemma"] for w in json.loads(phrase)["words"]][1] == "ser"
+        assert conn.execute("SELECT COUNT(*) FROM pending_jobs").fetchone()[0] == 0
+        assert bank.regroup_verbs(conn, client.app.state.verbs) == 0
+
+
 # ---------------------------------------------------------------- adding words by hand
 
 
