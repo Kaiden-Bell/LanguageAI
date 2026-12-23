@@ -3,10 +3,9 @@
 /* The shell steps aside while a question is open. display: none also takes the nav out of the tab order. */
 .shell:has(.q-stage) {
   display: block;
-  background: none;
 }
 
-.shell:has(.q-stage) .rail,
+.shell:has(.q-stage) .top,
 .shell:has(.q-stage) .scene-cap {
   display: none;
 }

@@ -35,11 +35,8 @@ export default function SkillProfile({ refresh }: { refresh: number }) {
   if (!skills) return null
   const weakest = skills.areas.flatMap((a) => a.weakest ?? []).slice(0, 4)
   return (
-    <section className="card analytics-skills" aria-labelledby="sp">
-      <div className="card-head">
-        <h2 id="sp">Skill profile</h2>
-        <span className="cap">All time</span>
-      </div>
+    <section className="p-section" aria-labelledby="sp">
+      <div className="p-head"><h2 id="sp">Skills</h2></div>
       <div className="skill-columns">
         <ul className="skill-list">{skills.skills.map((s) => <SkillRow key={s.key} s={s} />)}</ul>
         <div>

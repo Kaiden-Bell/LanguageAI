@@ -4,10 +4,10 @@ import { QuizRunner } from './Assessment'
 import { useSpanishVoice } from './speech'
 
 const STAGES = [
-  ['Listening', 'hear a word or sentence and pick or type it'],
-  ['Reading', 'understand real Spanish sentences'],
-  ['Grammar', 'who and when, conjugating, word order'],
-  ['Writing', 'a short real-life message, graded by the local model'],
+  ['Listening', 'Hear a word or sentence and pick or type it'],
+  ['Reading', 'Understand real Spanish sentences'],
+  ['Grammar', 'Who and when, conjugating, word order'],
+  ['Writing', 'A short real-life message, graded by the local model'],
 ]
 
 function pct(x: number) {
@@ -100,26 +100,32 @@ export default function Boss({ onDone, onPractice, onOpenWord, onThemes }: {
         lead={graded && state && <Outcome state={state} onPractice={onPractice} />} />
     )
   }
-  if (!state) return error ? <p className="error" role="alert">{error}</p> : <p className="status">Loading…</p>
+  if (!state) return (
+    <div className="t-stage">
+      <div className="q-body">
+        {error ? <p className="error" role="alert">{error}</p> : <p className="t-wait" role="status">Loading…</p>}
+      </div>
+    </div>
+  )
 
   return (
-    <>
-      <header className="page-head">
-        <h1>{state.rank ? `Boss battle: ${state.rank}` : 'Boss battle'}</h1>
-        <p className="lede">
-          You have the XP for the next rank. Win this battle to earn it. Each stage tests a different skill, using words from your own bank.
+    <div className="t-stage">
+      <div className="q-body">
+        <h1 className="q-ask lead">{state.rank ? `Boss battle: ${state.rank}` : 'Boss battle'}</h1>
+        <p className="t-note">
+          You have the XP for the next rank. Win this to earn it. Each stage tests a different skill, with words from your own notebook.
         </p>
-      </header>
-      <section className="card boss-intro">
         <ol className="boss-stage-list">
           {STAGES.map(([name, what]) => (
-            <li key={name}><strong>{name}</strong> · {what}</li>
+            <li key={name}><strong>{name}</strong><span>{what}</span></li>
           ))}
         </ol>
-        <p className="meta">To win: at least 60% in every stage and 70% overall. If you lose, the words you missed come back in your warm-ups, and you can try again after a short rest.</p>
-        {voice.checked && !voice.available && <p className="hint">This browser has no Spanish voice, so the listening stage will be skipped.</p>}
-        {state.status === 'COOLDOWN' && state.cooldown_until && <p className="meta">The boss is resting until {time(state.cooldown_until)}.</p>}
-        {state.status === 'NEEDS_WORDS' && <p className="meta">Log {state.words_needed} more words to unlock this battle.</p>}
+        <p className="t-note">
+          To win, get at least 60% in every stage and 70% overall. If you lose, the words you missed come back in your warm-ups, and you can try again after a short rest.
+        </p>
+        {voice.checked && !voice.available && <p className="t-note">This browser has no Spanish voice, so the listening stage will be skipped.</p>}
+        {state.status === 'COOLDOWN' && state.cooldown_until && <p className="t-note">The boss is resting until {time(state.cooldown_until)}.</p>}
+        {state.status === 'NEEDS_WORDS' && <p className="t-note">Log {state.words_needed} more words to unlock this battle.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions">
           {(state.status === 'READY' || state.status === 'IN_PROGRESS') && (
@@ -128,9 +134,9 @@ export default function Boss({ onDone, onPractice, onOpenWord, onThemes }: {
             </button>
           )}
           {state.status === 'COOLDOWN' && <button className="btn primary" onClick={onPractice}>Warm up on what you missed</button>}
-          <button className="btn ghost" onClick={onDone}>Back to Today</button>
+          <button className="btn" onClick={onDone}>Back to Today</button>
         </div>
-      </section>
-    </>
+      </div>
+    </div>
   )
 }

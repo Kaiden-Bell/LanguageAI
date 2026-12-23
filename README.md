@@ -47,7 +47,7 @@ Then turn on **Speaking questions** in Settings and use the microphone check the
 
 ## Using it
 
-1. **Study** asks what you picked up. Type a Spanish word or phrase and press Enter, then add what it means (optional), a sentence of your own and where you came across it (also optional). Enter moves to the next line, and saves on the last one. Pasting `pan - bread` fills in both the word and its meaning. The activity and minutes start as Speaking, 20 minutes; change them in the box at the end. You can add up to five terms and three sentences. An unfinished entry is kept on your device until you save it, discard it or sign out.
+1. **+ Log**, on every screen but an open question, asks what you picked up. Type a Spanish word or phrase and press Enter, then add what it means (optional), a sentence of your own and where you came across it (also optional). Enter moves to the next line, and saves on the last one. Pasting `pan - bread` fills in both the word and its meaning. The activity and minutes start as Speaking, 20 minutes; change them in the box at the end. You can add up to five terms and three sentences. An unfinished entry is kept on your device until you save it, discard it or sign out.
 2. **Notebook** keeps everything you logged. **By day** shows your sentences as you wrote them, and every word you keep is underlined: select one to open it. Golden words are ones you recalled the last time they came up in a review. **Hide translations** covers the meanings so you can test yourself without a quiz. **By word** lists the same words with their meaning and your newest sentence. One search covers both, with or without accents. A word's page starts with your sentences, then shows what the form you met means, its conjugation table, examples and your history with it, and you can add your own translation.
 3. Point at an entry in the Notebook to **Edit** its sentences, meanings or source, or to **Delete** one logged by mistake (on a touch screen, Delete is inside Edit): its XP is taken back, and words that only it added leave the word bank. Quiz results stay.
 4. **Quiz** draws from the whole word bank by default. Choose the last 7, 14 or 30 days under **Study period** to practise words you logged during that time first. Logging a new form of a familiar verb brings it back into that period. Older words fill any gaps.
@@ -69,17 +69,17 @@ Then turn on **Speaking questions** in Settings and use the microphone check the
    The recording is analysed and thrown away: only the scores are kept. **Can't speak now** skips the question without scoring it.
 5. **Today**, the home screen, opens on the first question of a short **warm-up**, whenever possible one of your own sentences with a word missing. Answer it there and carry on. The first warm-up each day earns a little XP, and one you leave unfinished waits for you until midnight. Your rank and streak are the line at the bottom.
 
-   Choose that line to open **Analytics** and see XP earned, logged study time, session count and average session length. Compare daily totals for the last 7 or 30 days, or select **All time** for monthly totals. Hover over a chart, tap it or focus it and use the arrow keys to see exact values on both charts. Rank milestones always cover your full history. Study time uses only the minutes you log. The skill profile there scores Reading, Listening, Writing and Speaking separately, from your own answers.
+   Choose that line to open **Progress**: your rank first, then XP earned, logged study time, session count and average session length. Compare daily totals for the last 7 or 30 days, or select **All time** for monthly totals. Hover over a chart, tap it or focus it and use the arrow keys to see exact values on both charts. Rank milestones always cover your full history. Study time uses only the minutes you log. The skill profile there scores Reading, Listening, Writing and Speaking separately, from your own answers.
 
 6. **Boss battles.** When you have the XP for the next rank, its boss battle opens: a stage each for listening, reading, grammar and writing. Win it to take the rank. Lose, and your missed words go back into review; you can try again after a short rest.
 
-7. **Settings**, next to Sign out, covers:
+7. **Settings** covers:
    - quiz and warm-up length
    - listening questions on or off
    - speaking questions on or off, with a microphone check
    - the Spanish voice and speed on this device
    - reduced motion
-   - changing your password and signing out other devices
+   - signing out, here or on other devices, and changing your password
    - resetting all your data, which needs your password and typing RESET; your account and settings stay
 If you have not logged anything yet, the app asks for a study session instead of making up a quiz.
 

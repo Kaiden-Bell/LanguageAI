@@ -1,9 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, ApiError, type Theme, type UserSettings } from './api'
 import { useRecorder } from './recorder'
 import { DEFAULT_RATE, useSpanishVoice } from './speech'
+import './Settings.css'
 
 type Props = {
+  username: string
+  onSignOut: () => void
   onMotion: (motion: UserSettings['motion']) => void
   onTheme: (theme: string) => void
   onReset: (message: string) => void
@@ -14,6 +17,16 @@ const SAMPLE = 'Hola. Te extraño mucho, y quiero volver pronto.'
 
 function message(err: unknown, fallback: string) {
   return err instanceof ApiError ? err.messages.join(' ') : fallback
+}
+
+/** What the settings are about on the left, the settings on the right. */
+function Section({ id, title, children }: { id: string; title: ReactNode; children: ReactNode }) {
+  return (
+    <section className="set" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      <div className="set-body">{children}</div>
+    </section>
+  )
 }
 
 function Saved({ show }: { show: boolean }) {
@@ -47,7 +60,7 @@ function PasswordForm() {
 
   return (
     <form onSubmit={submit} className="settings-form">
-      <h3 className="sub">Change password</h3>
+      <h3>Change password</h3>
       <label className="field">
         <span>Current password</span>
         <input type="password" value={current} onChange={(e) => { setCurrent(e.target.value); setDone(false) }} autoComplete="current-password" required />
@@ -88,7 +101,7 @@ function SignOutOthers() {
   return (
     <div className="settings-row">
       <div>
-        <h3 className="sub">Other devices</h3>
+        <h3>Other devices</h3>
         <p className="meta">End every sign-in except this one, for example a phone you lost or a shared computer.</p>
         {result && <p className="cap" role="status">{result}</p>}
       </div>
@@ -119,8 +132,7 @@ function ResetAll({ onReset }: { onReset: Props['onReset'] }) {
   }
 
   return (
-    <section className="card settings-card danger" aria-labelledby="st-reset">
-      <div className="card-head"><h2 id="st-reset">Reset all data</h2></div>
+    <Section id="st-reset" title="Reset all data">
       <p className="meta">
         Deletes every study session, your word bank, all quizzes, warm-ups and boss battles, your XP, rank and streak.
         Your account, these settings and the downloaded dictionary data stay. <strong>This can’t be undone.</strong>
@@ -152,7 +164,7 @@ function ResetAll({ onReset }: { onReset: Props['onReset'] }) {
           </div>
         </form>
       )}
-    </section>
+    </Section>
   )
 }
 
@@ -175,7 +187,7 @@ function MicTest() {
   return (
     <div className="settings-row mic-test">
       <div>
-        <h3 className="sub">Microphone check</h3>
+        <h3>Microphone check</h3>
         {rec.state === 'unsupported' ? (
           <p className="meta">This browser can’t record here. Microphones work only over HTTPS, or with the app opened on this computer (localhost).</p>
         ) : (
@@ -213,11 +225,7 @@ function Appearance({ current, onPick, saved }: { current: string; onPick: (id: 
   }, [])
   const open = themes?.filter((t) => t.unlocked).length ?? 0
   return (
-    <section className="card settings-card" aria-labelledby="st-look">
-      <div className="card-head">
-        <h2 id="st-look">Appearance <Saved show={saved} /></h2>
-        {themes && <span className="cap num">{open} of {themes.length} unlocked</span>}
-      </div>
+    <Section id="st-look" title={<>Appearance <Saved show={saved} /></>}>
       {!themes ? <p className="status">Loading…</p> : (
         <ul className="theme-grid" role="radiogroup" aria-label="Theme">
           {themes.map((t) => (
@@ -239,12 +247,14 @@ function Appearance({ current, onPick, saved }: { current: string; onPick: (id: 
           ))}
         </ul>
       )}
-      <p className="hint">Win a boss battle to rank up and unlock the next theme. A theme with a scene keeps its photo in the banner.</p>
-    </section>
+      {themes && open < themes.length && (
+        <p className="hint num">{open} of {themes.length} unlocked. Win a boss battle to rank up and unlock the next one. A theme with a scene keeps its own photo behind Today.</p>
+      )}
+    </Section>
   )
 }
 
-export default function Settings({ onMotion, onTheme, onReset }: Props) {
+export default function Settings({ username, onSignOut, onMotion, onTheme, onReset }: Props) {
   const voice = useSpanishVoice()
   const [prefs, setPrefs] = useState<UserSettings | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -282,8 +292,7 @@ export default function Settings({ onMotion, onTheme, onReset }: Props) {
       {error && <p className="error" role="alert">{error}</p>}
 
       <div className="settings">
-        <section className="card settings-card" aria-labelledby="st-practice">
-          <div className="card-head"><h2 id="st-practice">Practice</h2></div>
+        <Section id="st-practice" title="Practice">
           {!prefs ? <p className="status">Loading…</p> : (
             <>
               <div className="row2">
@@ -322,7 +331,7 @@ export default function Settings({ onMotion, onTheme, onReset }: Props) {
             </>
           )}
 
-          <h3 className="sub">Spanish voice on this device</h3>
+          <h3>Spanish voice on this device</h3>
           {voice.checked && voice.voices.length === 0 ? (
             <p className="meta">This browser has no Spanish voice, so listening questions are skipped here. Installing a Spanish voice in your system settings, or another browser, adds one.</p>
           ) : (
@@ -348,12 +357,11 @@ export default function Settings({ onMotion, onTheme, onReset }: Props) {
               <p className="hint">Kept on this device only, because each phone and browser offers different voices.</p>
             </>
           )}
-        </section>
+        </Section>
 
         {prefs && <Appearance current={prefs.theme} saved={saved === 'theme'} onPick={(id) => update({ theme: id }, 'theme')} />}
 
-        <section className="card settings-card" aria-labelledby="st-motion">
-          <div className="card-head"><h2 id="st-motion">Motion</h2></div>
+        <Section id="st-motion" title="Motion">
           {prefs && (
             <div className="field">
               <span id="motion-label">Animations <Saved show={saved === 'motion'} /></span>
@@ -364,13 +372,16 @@ export default function Settings({ onMotion, onTheme, onReset }: Props) {
               <p className="hint">“Always reduce” turns off progress-bar and hover animations on every device you sign in on.</p>
             </div>
           )}
-        </section>
+        </Section>
 
-        <section className="card settings-card" aria-labelledby="st-account">
-          <div className="card-head"><h2 id="st-account">Account</h2></div>
-          <PasswordForm />
+        <Section id="st-account" title="Account">
+          <div className="settings-row">
+            <p>Signed in as <strong>{username}</strong></p>
+            <button className="btn" onClick={onSignOut}>Sign out</button>
+          </div>
           <SignOutOthers />
-        </section>
+          <PasswordForm />
+        </Section>
 
         <ResetAll onReset={onReset} />
       </div>

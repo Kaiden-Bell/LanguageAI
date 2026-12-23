@@ -2,7 +2,7 @@ import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'reac
 import { api, ApiError, type AnalyticsPeriod, type AnalyticsPoint, type AnalyticsReport } from './api'
 import RankProgress from './RankProgress'
 import SkillProfile from './SkillProfile'
-import './Analytics.css'
+import './Progress.css'
 
 const PERIODS: { value: AnalyticsPeriod; label: string }[] = [
   { value: '7d', label: 'Last 7 days' },
@@ -75,8 +75,8 @@ function ActivityChart({ metric, series, monthly, selected, onSelect }: ChartPro
   }
 
   return (
-    <section className="card analytics-chart" aria-label={title}>
-      <div className="card-head"><h2>{title}</h2></div>
+    <section className="p-chart" aria-label={title}>
+      <h3>{title}</h3>
       {peak === 0 ? (
         <p className="meta">{isXP ? 'No XP earned in this period.' : 'No study time logged in this period.'}</p>
       ) : (
@@ -145,38 +145,32 @@ function Trends({ report }: { report: AnalyticsReport }) {
   )
 }
 
-function RankHistory({ report, onBoss }: { report: AnalyticsReport; onBoss: () => void }) {
+function Rank({ report, onBoss }: { report: AnalyticsReport; onBoss: () => void }) {
   const { progress, milestones } = report
   return (
-    <section className="card analytics-rank" aria-labelledby="rank-history">
-      <div className="card-head">
-        <h2 id="rank-history">Rank progression</h2>
-        <span className="cap">All time</span>
+    <section className="p-rank" aria-labelledby="p-rank">
+      <div className="rank-now">
+        <h1 id="p-rank"><span className="sr">Progress. Your rank: </span>{progress.rank.name}</h1>
+        <p className="meta num">{progress.total_xp.toLocaleString()} XP so far</p>
+        <RankProgress progress={progress} onBoss={onBoss} showRemaining />
       </div>
-      <div className="rank-history">
-        <div className="rank-card">
-          <p className="meta num">Current rank · {progress.total_xp.toLocaleString()} XP total</p>
-          <h3>{progress.rank.name}</h3>
-          <RankProgress progress={progress} onBoss={onBoss} showRemaining />
-        </div>
-        <ol className="milestones" aria-label="Rank milestones">
-          {milestones.map((rank, i) => (
-            <li key={rank.name} className={rank.earned ? 'earned' : undefined}
-              aria-current={rank.name === progress.rank.name ? 'step' : undefined}>
-              <span>{rank.name}</span>
-              <span className="num">
-                {rank.promoted_on ? <time dateTime={rank.promoted_on}>{dateLabel(rank.promoted_on, false, true)}</time>
-                  : i === 0 ? 'Starting rank' : rank.earned ? 'Earned' : `${rank.min_xp.toLocaleString()} XP`}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </div>
+      <ol className="milestones" aria-label="Rank milestones">
+        {milestones.map((rank, i) => (
+          <li key={rank.name} className={rank.earned ? 'earned' : undefined}
+            aria-current={rank.name === progress.rank.name ? 'step' : undefined}>
+            <span>{rank.name}</span>
+            <span className="num">
+              {rank.promoted_on ? <time dateTime={rank.promoted_on}>{dateLabel(rank.promoted_on, false, true)}</time>
+                : i === 0 ? 'Starting rank' : rank.earned ? 'Earned' : `${rank.min_xp.toLocaleString()} XP`}
+            </span>
+          </li>
+        ))}
+      </ol>
     </section>
   )
 }
 
-export default function Analytics({ refresh, onBack, onBoss }: {
+export default function Progress({ refresh, onBack, onBoss }: {
   refresh: number
   onBack: () => void
   onBoss: () => void
@@ -195,47 +189,48 @@ export default function Analytics({ refresh, onBack, onBoss }: {
         setError('')
       })
       .catch((err) => {
-        if (!controller.signal.aborted) setError(err instanceof ApiError ? err.message : 'Could not load analytics.')
+        if (!controller.signal.aborted) setError(err instanceof ApiError ? err.message : 'Could not load your progress.')
       })
     return () => controller.abort()
   }, [period, refresh, retry])
 
-  const data = report?.period === period ? report : null
+  // The last figures stay up while the next period loads, so the page doesn't jump. They only go if it fails.
+  const shown = report && (report.period === period || !error) ? report : null
   return (
-    <>
-      <header className="page-head">
-        <button className="btn ghost back" onClick={onBack}>← Today</button>
-        <div className="analytics-header">
-          <h1>Analytics</h1>
-          <div className="seg" role="group" aria-label="Analytics period">
-            {PERIODS.map(({ value, label }) => (
-              <button key={value} aria-pressed={period === value} onClick={() => {
-                if (value !== period) {
-                  setError('')
-                  setPeriod(value)
-                }
-              }}>
-                {label}
-              </button>
-            ))}
+    <div className="progress">
+      <button className="btn ghost back" onClick={onBack}>← Today</button>
+      {report && <Rank report={report} onBoss={onBoss} />}
+      {report && (
+        <section className="p-section" aria-labelledby="p-activity" aria-busy={report.period !== period && !error}>
+          <div className="p-head">
+            <h2 id="p-activity">Activity</h2>
+            <div className="seg" role="group" aria-label="Period">
+              {PERIODS.map(({ value, label }) => (
+                <button key={value} aria-pressed={period === value} onClick={() => {
+                  if (value !== period) {
+                    setError('')
+                    setPeriod(value)
+                  }
+                }}>
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      </header>
+          {shown && <Overview summary={shown.summary} />}
+          {shown && <Trends key={shown.period} report={shown} />}
+        </section>
+      )}
       {error && (
         <div className="error" role="alert">
-          <p>{error}{data && ' Showing the figures loaded earlier.'}</p>
-          <button className="btn" onClick={() => { setError(''); setRetry(retry + 1) }}>Retry</button>
+          <p>{error}{shown && ' Showing the figures loaded earlier.'}</p>
+          <div className="actions">
+            <button className="btn" onClick={() => { setError(''); setRetry(retry + 1) }}>Try again</button>
+          </div>
         </div>
       )}
-      {/* A failed refresh keeps the report already on screen. */}
-      {data ? (
-        <>
-          <Overview summary={data.summary} />
-          <Trends key={period} report={data} />
-          <SkillProfile refresh={refresh} />
-          <RankHistory report={data} onBoss={onBoss} />
-        </>
-      ) : !error && <p className="status" role="status">Loading analytics…</p>}
-    </>
+      {!report && !error && <p className="status" role="status">Loading…</p>}
+      {report && <SkillProfile refresh={refresh} />}
+    </div>
   )
 }

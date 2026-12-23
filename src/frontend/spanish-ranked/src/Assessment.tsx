@@ -6,6 +6,7 @@ import QuestionHeader from './QuestionHeader'
 import { recordingSupported } from './recorder'
 import Results from './Results'
 import { useSpanishVoice } from './speech'
+import './Assessment.css'
 
 const FOCUS: { value: QuizFocus; label: string; hint: string }[] = [
   { value: 'MIXED', label: 'Mixed', hint: 'Meanings, conjugations, sentences and listening' },
@@ -122,8 +123,6 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
     setBusy(false)
   }
 
-  const errorBox = error && <p className="error" role="alert">{error}</p>
-
   // ---------- one question, before and after its answer ----------
   if (current) {
     const position = quiz.items.indexOf(current)
@@ -155,44 +154,41 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
   // ---------- answers saved, the model is grading them in the background ----------
   if (grading) {
     return (
-      <>
-        <header className="page-head">
-          <h1>Grading in the background</h1>
-          <p className="lede">
-            The local model is reading your {quiz.items.filter((i) => i.item_type === 'WRITE').length === 1 ? 'sentence' : 'sentences'}.
-            You can keep using the app; you’ll get a notice when the results are ready.
-          </p>
-        </header>
-        <p className="status grading-wait" role="status"><span className="pulse" aria-hidden="true" />Grading…</p>
-        <div className="actions">
-          <button className="btn primary" onClick={onDone}>Back to Today</button>
-          {onAgain && <button className="btn" onClick={onAgain}>Start another quiz</button>}
+      <div className="t-stage">
+        <div className="q-body">
+          <h1 className="q-ask lead">Grading your {quiz.items.filter((i) => i.item_type === 'WRITE').length === 1 ? 'sentence' : 'sentences'}</h1>
+          <p className="t-note">This can take a minute. Go on with something else, and you’ll get a notice when the results are ready.</p>
+          <p className="t-note grading-wait" role="status"><span className="pulse" aria-hidden="true" />Reading what you wrote…</p>
+          <div className="actions">
+            <button className="btn primary" onClick={onDone}>Back to Today</button>
+            {onAgain && <button className="btn" onClick={onAgain}>Start another quiz</button>}
+          </div>
         </div>
-      </>
+      </div>
     )
   }
 
   // ---------- answers saved, grading failed (the model was down) ----------
   if (quiz.status === 'SUBMITTED') {
     return (
-      <>
-        <header className="page-head">
-          <h1>{busy ? 'Grading your answers…' : 'Grading is pending'}</h1>
-          <p className="lede">
-            {busy ? 'The local model is reading your sentences.' : 'Your answers are saved. No XP is awarded until the quiz has been graded.'}
+      <div className="t-stage">
+        <div className="q-body">
+          <h1 className="q-ask lead">{busy ? 'Grading your answers…' : 'Your answers are saved, but not graded yet'}</h1>
+          <p className="t-note">
+            {busy ? 'The local model is reading your sentences.' : 'You get the XP once the quiz has been graded.'}
           </p>
-        </header>
-        {!busy && (
-          <>
-            {quiz.grading_error && <p className="error" role="alert">{quiz.grading_error}</p>}
-            <div className="actions">
-              <button className="btn primary" onClick={retry}>Try grading again</button>
-              <button className="btn ghost" onClick={onDone}>Back to Today</button>
-            </div>
-          </>
-        )}
-        {errorBox}
-      </>
+          {!busy && (
+            <>
+              {quiz.grading_error && <p className="error" role="alert">{quiz.grading_error}</p>}
+              <div className="actions">
+                <button className="btn primary" onClick={retry}>Try grading again</button>
+                <button className="btn" onClick={onDone}>Back to Today</button>
+              </div>
+            </>
+          )}
+          {error && <p className="error" role="alert">{error}</p>}
+        </div>
+      </div>
     )
   }
 
@@ -227,15 +223,15 @@ function RecentQuizzes({ onOpen }: { onOpen: (id: number) => void }) {
   if (!items || items.length === 0) return null
   return (
     <section className="recent-quizzes" aria-labelledby="rq">
-      <h2 id="rq" className="sub">Recent quizzes</h2>
-      <ul className="quiz-history">
+      <h2 id="rq">Recent quizzes</h2>
+      <ul>
         {items.map((q) => (
           <li key={q.id}>
-            <button className="bank-row quiz-row" onClick={() => onOpen(q.id)}>
-              <span className="bank-head">{KIND_LABEL[q.kind] ?? 'Quiz'}</span>
-              <span className="bank-meta">{when(q.created_at)}</span>
-              <span className={`strength ${q.status === 'GRADED' ? '' : 'weak'}`}>
-                {q.status === 'GRADED' ? `${q.correct} of ${q.total}` : 'Grading or needs a retry'}
+            <button onClick={() => onOpen(q.id)}>
+              <span>{KIND_LABEL[q.kind] ?? 'Quiz'}</span>
+              <span className="rq-when num">{when(q.created_at)}</span>
+              <span className="rq-score num">
+                {q.status === 'GRADED' ? `${q.correct} of ${q.total} right` : 'Not graded yet'}
               </span>
             </button>
           </li>
@@ -322,10 +318,10 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
     <>
       <header className="page-head">
         <h1>Quiz</h1>
-        <p className="lede">Practise words from your word bank. Words you miss come back sooner.</p>
+        <p className="lede">Practise words from your notebook. Words you miss come back sooner.</p>
       </header>
-      <div className="form">
-        <div className="row2 quiz-options">
+      <div className="quiz-setup">
+        <div className="row2">
           <div className="field">
             <label htmlFor="quiz-focus">Practise</label>
             <select id="quiz-focus" value={focus} onChange={(e) => setFocus(e.target.value as QuizFocus)} aria-describedby="focus-hint">
@@ -365,7 +361,7 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
             <p>{error.message}</p>
             {error.needsStudy && (
               <div className="actions">
-                <button className="btn primary" onClick={onStudy}>Start Study Session</button>
+                <button className="btn primary" onClick={onStudy}>Log study</button>
               </div>
             )}
           </div>

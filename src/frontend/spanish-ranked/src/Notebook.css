@@ -1,14 +1,5 @@
 /* ---------- notebook ---------- */
 
-/* A page to read, so no photo above it. */
-.stage[data-view='notebook'] .scene {
-  display: none;
-}
-
-.stage[data-view='notebook'] .view {
-  padding-top: 2.75rem;
-}
-
 .notebook {
   max-width: 60rem;
 }
@@ -73,7 +64,7 @@
 
 .n-day h2 {
   position: sticky;
-  top: 1.75rem;
+  top: calc(var(--bar) + 1.75rem);
   align-self: start;
   font: 500 0.95rem/2.2rem var(--font-ui);
   color: var(--ink-2);
@@ -360,10 +351,6 @@
 }
 
 @media (max-width: 760px) {
-  .stage[data-view='notebook'] .view {
-    padding-top: 1.75rem;
-  }
-
   .n-day {
     grid-template-columns: minmax(0, 1fr);
     padding: 1.25rem 0;

@@ -30,12 +30,11 @@ function goal({ next_rank: next, xp_to_next, boss }: Progress): string {
   return `${xp_to_next} XP to ${next.name}`
 }
 
-/** Rank, streak and the way to the next rank, and the way to log study whatever the page is showing. */
-function StatusLine({ progress, onProgress, onBoss, onStudy }: {
+/** Rank, streak and the way to the next rank. */
+function StatusLine({ progress, onProgress, onBoss }: {
   progress: Progress | null
   onProgress: () => void
   onBoss: () => void
-  onStudy?: () => void
 }) {
   const boss = progress?.boss.status
   const streak = progress?.streak.current
@@ -49,11 +48,8 @@ function StatusLine({ progress, onProgress, onBoss, onStudy }: {
           <span className="sr">. Open your progress</span>
         </button>
       )}
-      <div className="t-line-actions">
-        {boss === 'READY' && <button className="btn" onClick={onBoss}>Face the boss</button>}
-        {boss === 'IN_PROGRESS' && <button className="btn" onClick={onBoss}>Continue the battle</button>}
-        {onStudy && <button className="btn t-log" onClick={onStudy}>Log study</button>}
-      </div>
+      {boss === 'READY' && <button className="btn" onClick={onBoss}>Face the boss</button>}
+      {boss === 'IN_PROGRESS' && <button className="btn" onClick={onBoss}>Continue the battle</button>}
     </div>
   )
 }
@@ -159,16 +155,14 @@ export default function Today({ notice, refresh, onStudy, onAgain, onProgress, o
     window.scrollTo({ top: 0 })
     void load(!!listening)
   }
-  const line = (withStudy = true) => (
-    <StatusLine progress={progress} onProgress={onProgress} onBoss={onBoss} onStudy={withStudy ? () => onStudy() : undefined} />
-  )
+  const line = <StatusLine progress={progress} onProgress={onProgress} onBoss={onBoss} />
   const top = (
     <>
       <h1 className="sr">Today</h1>
       {notice && <p className="notice" role="status">{notice}</p>}
     </>
   )
-  const page = (body: ReactNode, withStudy = true) => <div className="t-stage">{top}{body}{line(withStudy)}</div>
+  const page = (body: ReactNode) => <div className="t-stage">{top}{body}{line}</div>
 
   if (error && !today)
     return page(
@@ -180,15 +174,14 @@ export default function Today({ notice, refresh, onStudy, onAgain, onProgress, o
       </div>,
     )
   if (!today) return page(<p className="q-body t-wait" role="status">Opening today…</p>)
-  if (today.state === 'capture') return page(<Capture onStudy={onStudy} />, false)
+  if (today.state === 'capture') return page(<Capture onStudy={onStudy} />)
   if (today.state === 'done')
     return page(
       <Done warmup={today.warmup} dueTomorrow={today.due_tomorrow} onStudy={() => onStudy()} onAgain={onAgain}
         onReview={() => onReview(today.warmup.id)} />,
-      false,
     )
   return (
     <QuizRunner key={visit} quiz={today.warmup} onChange={(warmup) => setToday({ ...today, warmup })} onDone={reload}
-      onOpenWord={onOpenWord} onThemes={onThemes} title="Warm-up" home={{ top, line: line() }} />
+      onOpenWord={onOpenWord} onThemes={onThemes} title="Warm-up" home={{ top, line }} />
   )
 }

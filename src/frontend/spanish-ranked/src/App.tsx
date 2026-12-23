@@ -3,31 +3,20 @@ import './App.css'
 import './Question.css'
 import './Results.css'
 import { api, QUIZ_GRADING_EVENT, setCsrfToken, setSignedOutHandler, type Award, type GradedNotice, type Theme, type User } from './api'
-import Analytics from './Analytics'
 import Assessment from './Assessment'
+import Bar, { type View } from './Bar'
 import ChangePassword from './ChangePassword'
 import Login from './Login'
 import NewSession from './NewSession'
 import Notebook from './Notebook'
 import Scene from './Scene'
 import Boss from './Boss'
+import Progress from './Progress'
 import { clearDraft } from './draft'
 import Settings from './Settings'
 import Toast from './Toast'
 import Today from './Today'
 import Warmup from './Warmup'
-
-type View = 'today' | 'analytics' | 'new' | 'quiz' | 'notebook' | 'warmup' | 'boss' | 'settings'
-
-const NAV: { view: View; label: string }[] = [
-  { view: 'today', label: 'Today' },
-  { view: 'new', label: 'Study' },
-  { view: 'quiz', label: 'Quiz' },
-  { view: 'notebook', label: 'Notebook' },
-]
-
-/** Pages without their own nav item, and the item to mark as current while they are open. */
-const NAV_PARENT: Partial<Record<View, View>> = { analytics: 'today' }
 
 const KIND_LABEL: Record<GradedNotice['kind'], string> = { QUICK: 'Quiz', WARMUP: 'Warm-up', BOSS: 'Boss battle' }
 const POLL_MS = 5000
@@ -110,6 +99,7 @@ function App() {
   const [unreachable, setUnreachable] = useState(false)
   const [view, setView] = useState<View>('today')
   const [notice, setNotice] = useState<string>()
+  const [visit, setVisit] = useState(0) // choosing the open place again starts it afresh
   const [firstTerm, setFirstTerm] = useState<string>()
   const [wordId, setWordId] = useState<number | null>(null)
   const [quizId, setQuizId] = useState<number | null>(null)
@@ -163,6 +153,7 @@ function App() {
     setFirstTerm(undefined)
     setWordId(null)
     setQuizId(null)
+    setVisit((v) => v + 1)
     setView(next)
     window.scrollTo({ top: 0 })
   }
@@ -220,13 +211,13 @@ function App() {
         }}
       />
     )
-  else if (view === 'notebook') body = <Notebook key={wordId ?? 'list'} initialId={wordId} onStudy={() => go('new')} />
-  else if (view === 'analytics')
-    body = <Analytics refresh={refresh} onBack={() => go('today')} onBoss={() => go('boss')} />
+  else if (view === 'notebook') body = <Notebook key={visit} initialId={wordId} onStudy={() => go('new')} />
+  else if (view === 'progress')
+    body = <Progress refresh={refresh} onBack={() => go('today')} onBoss={() => go('boss')} />
   else if (view === 'quiz')
     body = (
       <Assessment
-        key={quizId ?? 'new'}
+        key={visit}
         initialId={quizId}
         onStudy={() => go('new')}
         onDone={() => go('today')}
@@ -237,6 +228,8 @@ function App() {
   else if (view === 'settings')
     body = (
       <Settings
+        username={user.username}
+        onSignOut={logout}
         onMotion={applyMotion}
         onTheme={changeTheme}
         onReset={(message) => {
@@ -257,7 +250,7 @@ function App() {
         refresh={refresh}
         onStudy={logStudy}
         onAgain={() => go('warmup')}
-        onProgress={() => go('analytics')}
+        onProgress={() => go('progress')}
         onBoss={() => go('boss')}
         onReview={openQuiz}
         onOpenWord={openWord}
@@ -267,34 +260,10 @@ function App() {
 
   return (
     <div className="shell">
-      <aside className="rail">
-        <div className="brand">
-          <span className="brand-name">Language AI</span>
-          <span className="brand-sub">Learn Spanish</span>
-        </div>
-        {signedIn && (
-          <>
-            <nav className="nav" aria-label="Primary">
-              {NAV.map((n) => (
-                <button key={n.view} aria-current={(NAV_PARENT[view] ?? view) === n.view ? 'page' : undefined}
-                  onClick={() => go(n.view)}>
-                  {n.label}
-                  {n.view === 'quiz' && signedIn && grading.length > 0 && (
-                    <span className="nav-badge" title="A quiz is being graded in the background">
-                      <span className="pulse" aria-hidden="true" />Grading
-                    </span>
-                  )}
-                </button>
-              ))}
-            </nav>
-            <div className="rail-foot">
-              <span className="who">Signed in as {user.username}</span>
-              <button className="btn ghost" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => go('settings')}>Settings</button>
-              <button className="btn ghost" onClick={logout}>Sign out</button>
-            </div>
-          </>
-        )}
-      </aside>
+      <header className="top">
+        <span className="brand-name">Language AI</span>
+        {signedIn && <Bar view={view} grading={grading.length > 0} onGo={go} />}
+      </header>
       <main className="stage" data-view={signedIn ? view : 'signin'}>
         <Scene sceneId={signedIn ? sceneId : null} night={signedIn && theme === 'medianoche'} />
         <div className="view">

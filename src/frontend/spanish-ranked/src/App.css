@@ -1,88 +1,9 @@
 /* ---------- shell ---------- */
 .shell {
   display: grid;
-  grid-template-columns: var(--rail) minmax(0, 1fr);
+  grid-template: auto 1fr / minmax(0, 1fr);
   min-height: 100vh;
-  /* Keeps the rail colour running the full page height behind the sticky rail. */
-  background: linear-gradient(90deg, var(--rail-bg) var(--rail), transparent var(--rail));
-}
-
-.rail {
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  padding: 2.25rem 1.25rem 1.5rem;
-  border-right: 1px solid var(--line);
-  background: var(--rail-bg);
-  display: flex;
-  flex-direction: column;
-  gap: 2.5rem;
-}
-
-.brand {
-  padding: 0 0.75rem;
-  display: grid;
-  gap: 0.45rem;
-}
-
-.brand-name {
-  font: 400 1.7rem/1 var(--font-display);
-}
-
-.brand-sub {
-  font-size: 0.72rem;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-
-.nav {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.nav button {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding: 0.75rem;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--ink-2);
-  font-weight: 500;
-  text-align: left;
-  min-height: 44px;
-  cursor: pointer;
-  transition: background-color 0.18s, color 0.18s;
-}
-
-.nav button:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-
-.nav button[aria-current='page'] {
-  background: var(--nav-active);
-  color: var(--ink);
-}
-
-.rail-foot {
-  margin-top: auto;
-  padding: 1rem 0.75rem 0;
-  border-top: 1px solid var(--line);
-  display: grid;
-  gap: 0.5rem;
-  justify-items: start;
-}
-
-.rail-foot .who {
-  color: var(--ink-3);
-  font-size: 0.85rem;
-}
-
-.rail-foot .btn {
-  margin-inline: -0.75rem;
+  min-height: 100dvh;
 }
 
 .stage {
@@ -90,11 +11,11 @@
   min-width: 0;
 }
 
-/* ---------- scene banner ---------- */
+/* ---------- the scene: behind Today, logging, questions and signing in ---------- */
 .scene {
+  display: none;
   position: absolute;
   inset: 0 0 auto 0;
-  height: 9rem;
   margin: 0;
   z-index: 0;
   overflow: hidden;
@@ -109,7 +30,12 @@
     var(--photo, none),
     radial-gradient(60% 45% at 72% 80%, color-mix(in srgb, var(--s3) 85%, transparent), transparent 72%),
     linear-gradient(180deg, var(--s1) 0%, var(--s2) 68%, var(--s3) 100%);
-  transition: height 0.5s var(--ease-out);
+}
+
+.stage[data-view='signin'] .scene,
+.stage:has(.t-stage) .scene,
+.stage:has(.q-stage) .scene {
+  display: block;
 }
 
 .stage[data-view='signin'] .scene {
@@ -162,8 +88,11 @@
 .view {
   position: relative;
   z-index: 1;
-  padding: 7.5rem clamp(1.25rem, 4vw, 3.5rem) 5rem;
-  max-width: 76rem;
+  --side: clamp(1.25rem, 4vw, 3.5rem);
+  width: 100%;
+  max-width: calc(60rem + 2 * var(--side));
+  margin-inline: auto;
+  padding: 2.75rem var(--side) 5rem;
 }
 
 .stage[data-view='signin'] .view {
@@ -248,7 +177,7 @@
   font-size: 0.95rem;
 }
 
-.rank-card .bar {
+.rank-now .bar {
   margin: 1.5rem 0 0.85rem;
   height: 8px;
 }
@@ -307,68 +236,8 @@
   margin-top: 1rem;
 }
 
-/* ---------- quiz ---------- */
-.quiz-options {
-  align-items: start;
-}
-
-/* ---------- small screens ---------- */
-/* ---------- word bank ---------- */
-.bank-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-width: 60rem;
-  border-top: 1px solid var(--line);
-}
-
-.bank-row {
-  display: grid;
-  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto;
-  grid-template-areas: 'head tr strength' 'meta meta meta';
-  gap: 0.2rem 1.25rem;
-  align-items: baseline;
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  padding: 0.85rem 0.5rem;
-  min-height: 44px;
-  cursor: pointer;
-  transition: background-color 0.18s;
-}
-
-.bank-row:hover {
-  background: var(--hover);
-}
-
-.bank-head {
-  grid-area: head;
-  font: 1.2rem/1.3 var(--font-display);
-  overflow-wrap: anywhere;
-}
-
-.bank-meta {
-  grid-area: meta;
-  color: var(--ink-3);
-  font-size: 0.82rem;
-}
-
 .back {
   margin: 0 0 0.5rem -0.75rem;
-}
-
-.word-section .card-head {
-  margin-bottom: 1rem;
-}
-
-.word-section .field {
-  margin-bottom: 0;
-}
-
-.word-section .actions {
-  margin-top: 0.75rem;
 }
 
 h3.sub {
@@ -537,101 +406,6 @@ h3.sub:first-of-type {
   font-size: 0.9rem;
 }
 
-/* ---------- settings ---------- */
-.settings {
-  display: grid;
-  gap: 1.25rem;
-  max-width: 46rem;
-}
-
-.settings-card h3.sub:not(:first-child) {
-  margin-top: 1.5rem;
-}
-
-.settings-form + .settings-row {
-  margin-top: 1.5rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--line);
-}
-
-.settings-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.5rem;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.settings-row > div {
-  flex: 1 1 18rem;
-}
-
-.saved-flag {
-  margin-left: 0.4rem;
-  color: var(--good);
-}
-
-.toggle {
-  display: flex;
-  gap: 0.75rem;
-  align-items: flex-start;
-  margin-top: 1rem;
-  cursor: pointer;
-}
-
-.toggle > input {
-  width: 1.25rem;
-  height: 1.25rem;
-  min-height: 0;
-  margin-top: 0.15rem;
-  accent-color: var(--accent);
-  flex: none;
-}
-
-.toggle .hint {
-  display: block;
-  margin-top: 0.2rem;
-}
-
-input[type='range'] {
-  padding: 0;
-  border: 0;
-  background: none;
-  accent-color: var(--accent);
-}
-
-input[type='range']:focus {
-  outline-offset: 4px;
-}
-
-.danger {
-  border-color: color-mix(in srgb, var(--bad) 45%, var(--line));
-}
-
-.danger .settings-form {
-  margin-top: 1.25rem;
-}
-
-.danger strong {
-  color: var(--bad);
-  font-weight: 600;
-}
-
-.btn.danger-btn {
-  border-color: var(--bad);
-  color: var(--bad);
-}
-
-.btn.danger-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--bad) 12%, transparent);
-  border-color: var(--bad);
-}
-
-.rail-foot .btn[aria-current='page'] {
-  color: var(--ink);
-  background: var(--selected);
-}
-
 /* ---------- boss battles ---------- */
 .boss-callout {
   margin-top: 1rem;
@@ -644,23 +418,28 @@ input[type='range']:focus {
   justify-content: space-between;
 }
 
-.boss-intro,
-.boss-result {
-  max-width: 44rem;
-  margin-bottom: 1.25rem;
+.boss-stage-list {
+  margin: 1.75rem 0 1.25rem;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
 }
 
-.boss-stage-list {
-  margin: 0 0 1rem;
-  padding-left: 1.25rem;
+.boss-stage-list li {
   display: grid;
-  gap: 0.4rem;
-  color: var(--ink-2);
+  grid-template-columns: 6.5rem 1fr;
+  gap: 1rem;
+  padding: 0.5rem 0;
 }
 
 .boss-stage-list strong {
   color: var(--ink);
   font-weight: 600;
+}
+
+.boss-result {
+  max-width: 44rem;
+  margin-bottom: 1.25rem;
 }
 
 .boss-result h2 {
@@ -902,76 +681,8 @@ input[type='range']:focus {
 }
 
 @media (max-width: 960px) {
-  .shell {
-    grid-template-columns: minmax(0, 1fr);
-    background: none;
-  }
-
-  .rail {
-    position: relative;
-    height: auto;
-    min-width: 0;
-    flex-flow: row wrap;
-    align-items: center;
-    gap: 0.5rem 1rem;
-    padding: 0.75rem 1rem 0.5rem;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    z-index: 5;
-  }
-
-  .brand {
-    padding: 0;
-    flex: 1;
-  }
-
-  .brand-sub,
-  .rail-foot .who {
-    display: none;
-  }
-
-  .brand-name {
-    font-size: 1.25rem;
-    white-space: nowrap;
-  }
-
-  /* Nav drops to its own full-width row under the brand and sign-out. */
-  .nav {
-    display: flex;
-    justify-content: space-between;
-    order: 3;
-    flex-basis: 100%;
-    min-width: 0;
-    gap: 0.25rem;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .nav button {
-    width: auto;
-    padding: 0.6rem 0.55rem;
-    white-space: nowrap;
-  }
-
-  .rail-foot {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    display: flex;
-    gap: 0.25rem;
-  }
-
-  .rail-foot .btn {
-    margin: 0;
-    white-space: nowrap;
-  }
-
   .stage[data-view='signin'] .scene {
     height: 21rem;
-  }
-
-  .view {
-    padding-top: 5.5rem;
   }
 
   .stage[data-view='signin'] .view {
@@ -988,52 +699,26 @@ input[type='range']:focus {
   }
 
   .skill {
-    grid-template-columns: 4.6rem 1fr 6.4rem;
+    grid-template-columns: 5.4rem 1fr 6.4rem;
     gap: 0.6rem;
   }
 
   .scene-cap {
     display: none;
   }
-
-  .bank-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'head strength' 'tr tr' 'meta meta';
-  }
 }
 
-/* Keep every tab visible even when the quiz grading indicator is present. */
-@media (max-width: 460px) {
-  .nav {
-    gap: 0;
-    font-size: clamp(0.875rem, 4.2vw, 1rem);
+@media (max-width: 760px) {
+  .shell:has(.nav) {
+    grid-template-rows: 1fr auto;
   }
 
-  .nav button {
-    flex-direction: column;
-    justify-content: center;
-    min-width: 44px;
-    padding: 0.3rem 0.25rem;
-  }
-
-  .nav .nav-badge {
-    margin-left: 0;
-    gap: 0.2rem;
-    font-size: 0.65rem;
+  .view {
+    padding-block: 1.75rem 3rem;
   }
 }
 
 /* ---------- quiz grading in the background ---------- */
-
-.nav-badge {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.72rem;
-  font-weight: 500;
-  color: var(--accent);
-}
 
 .pulse {
   width: 0.45rem;
@@ -1048,13 +733,6 @@ input[type='range']:focus {
     opacity: 0.35;
     transform: scale(0.8);
   }
-}
-
-.grading-wait {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-bottom: 1.5rem;
 }
 
 .toast {
@@ -1107,26 +785,6 @@ input[type='range']:focus {
   min-width: 44px;
   font-size: 1.25rem;
   line-height: 1;
-}
-
-.recent-quizzes {
-  margin-top: 3rem;
-  max-width: 60rem;
-}
-
-.recent-quizzes .sub {
-  margin-bottom: 0.75rem;
-}
-
-.quiz-history {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--line);
-}
-
-.quiz-row .bank-head {
-  font-size: 1.05rem;
 }
 
 /* ---------- progress recap at the end of a quiz ---------- */
@@ -1223,106 +881,11 @@ input[type='range']:focus {
   }
 }
 
-/* ---------- settings: themes ---------- */
-
-.theme-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-  gap: 0.85rem;
-}
-
-.theme-card {
-  display: grid;
-  gap: 0.15rem;
-  width: 100%;
-  padding: 0.5rem 0.5rem 0.7rem;
-  text-align: left;
-  color: var(--ink);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  cursor: pointer;
-  transition: border-color 0.18s, background-color 0.18s;
-}
-
-.theme-card:hover:not(:disabled) {
-  background: var(--hover);
-  border-color: var(--line-strong);
-}
-
-.theme-card[aria-checked='true'] {
-  border-color: var(--accent);
-  background: var(--selected);
-}
-
-.theme-card:disabled {
-  cursor: not-allowed;
-}
-
-.theme-card:disabled .theme-preview {
-  filter: grayscale(0.85) brightness(0.7);
-}
-
-.theme-preview {
-  position: relative;
-  display: block;
-  height: 4.75rem;
-  margin-bottom: 0.45rem;
-  border-radius: var(--radius);
-  overflow: hidden;
-  background-color: var(--bg);
-  background-size: cover;
-  background-position: center;
-  border: 1px solid var(--line);
-}
-
-.tp-ink {
-  position: absolute;
-  left: 0.6rem;
-  bottom: 0.35rem;
-  font: 1.35rem/1 var(--font-display);
-  color: var(--ink);
-}
-
-.tp-accent {
-  position: absolute;
-  right: 0.6rem;
-  bottom: 0.55rem;
-  width: 1.9rem;
-  height: 0.7rem;
-  border-radius: 2px;
-  background: var(--accent);
-}
-
-.tp-surface {
-  position: absolute;
-  right: 0.6rem;
-  top: 0.55rem;
-  width: 2.6rem;
-  height: 1.35rem;
-  border-radius: 3px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-}
-
-.theme-name {
-  font-weight: 600;
-  font-size: 0.92rem;
-}
-
-.theme-meta {
-  font-size: 0.78rem;
-  color: var(--ink-3);
-}
-
 @media (max-width: 760px) {
   .toast {
     left: 1rem;
     right: 1rem;
-    bottom: 1rem;
+    bottom: calc(var(--bar) + env(safe-area-inset-bottom) + 0.75rem);
     max-width: none;
   }
 

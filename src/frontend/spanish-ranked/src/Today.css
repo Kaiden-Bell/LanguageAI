@@ -1,9 +1,5 @@
 /* ---------- today ---------- */
 
-.shell:has(.t-stage) {
-  min-height: 100dvh;
-}
-
 .stage:has(.t-stage),
 .stage:has(.t-stage) .view {
   display: grid;
@@ -119,13 +115,8 @@
   min-height: 4rem;
 }
 
-.t-line-actions .btn {
+.t-line > .btn {
   white-space: nowrap;
-}
-
-.t-line-actions {
-  display: flex;
-  gap: 0.5rem;
   margin-left: auto;
 }
 
@@ -188,10 +179,6 @@
 }
 
 @media (max-width: 960px) {
-  .shell:has(.t-stage) {
-    grid-template-rows: auto 1fr;
-  }
-
   /* The place sits above the words here, not beside them. */
   .stage:has(.t-stage) .scene {
     bottom: auto;
@@ -208,7 +195,7 @@
   }
 
   /* With a boss to face, its button already says what comes next. */
-  .t-progress:has(+ .t-line-actions > :not(.t-log)) .t-goal {
+  .t-progress:has(+ .btn) .t-goal {
     display: none;
   }
 
@@ -216,17 +203,8 @@
     gap: 1.25rem;
   }
 
-  .t-line-actions:not(:has(> :not(.t-log))) {
-    display: none;
-  }
-
-  /* The Study tab is right above. */
-  .t-log {
-    display: none;
-  }
-
   .t-stage {
-    padding-block: 1rem max(0.75rem, env(safe-area-inset-bottom));
+    padding-block: 1rem 0.75rem;
   }
 
   .t-stage .q-body {
