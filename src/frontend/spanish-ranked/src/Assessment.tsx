@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
-import { api, ApiError, type Assessment as AssessmentData, type AssessmentSummary, type Outcome, type QuizFocus, type QuizPeriodDays } from './api'
-import { OUTCOME_LABEL, SKILL_LABEL } from './labels'
-import ProgressRecap from './ProgressRecap'
+import { useEffect, useState, type ReactNode } from 'react'
+import { api, ApiError, type Assessment as AssessmentData, type AssessmentSummary, type QuizFocus, type QuizPeriodDays } from './api'
+import { smoothly } from './motion'
 import Question from './Question'
+import QuestionHeader from './QuestionHeader'
 import { recordingSupported } from './recorder'
+import Results from './Results'
 import { useSpanishVoice } from './speech'
-import { SpeechResultView } from './Speaking'
 
 const FOCUS: { value: QuizFocus; label: string; hint: string }[] = [
   { value: 'MIXED', label: 'Mixed', hint: 'Meanings, conjugations, sentences and listening' },
@@ -22,18 +22,15 @@ const FOCUS: { value: QuizFocus; label: string; hint: string }[] = [
  * browser that can record. */
 type SpeakingAvailability = 'off' | 'down' | 'no-mic' | 'ok'
 
-function OutcomePill({ outcome }: { outcome: Outcome }) {
-  return <span className={`outcome ${outcome.toLowerCase()}`}>{OUTCOME_LABEL[outcome]}</span>
-}
-
-function awardLine(quiz: AssessmentData) {
+/** Why the XP is less than expected, if it is. */
+function xpNote(quiz: AssessmentData): string | null {
   const award = quiz.award
   if (!award) return null
-  if (award.awarded_xp > 0) return <>+{award.awarded_xp} XP{award.capped && ' (today’s limit reached)'}</>
-  if (award.base_xp === 0 && (quiz.correct ?? 0) > 0) {
-    return quiz.kind === 'WARMUP' ? 'Only the first warm-up of the day earns XP. It still counts toward your streak.' : 'This repeated a quiz you already took, so it earned no XP.'
+  if (award.capped) return 'Daily limit reached'
+  if (award.awarded_xp === 0 && award.base_xp === 0 && (quiz.correct ?? 0) > 0) {
+    return quiz.kind === 'WARMUP' ? 'Only the day’s first warm-up earns XP' : 'You already earned XP for this quiz'
   }
-  return award.capped ? 'You have reached today’s XP limit for this.' : 'No XP this time.'
+  return null
 }
 
 type RunnerProps = {
@@ -44,15 +41,17 @@ type RunnerProps = {
   onOpenWord?: (entryId: number) => void
   onThemes?: () => void
   title?: string
+  /** Shown above the results. */
+  lead?: ReactNode
 }
 
 /** Answers one question at a time: code-checked questions show their result straight away. */
-export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThemes, title = 'Quiz' }: RunnerProps) {
-  const { speak } = useSpanishVoice()
+export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThemes, title = 'Quiz', lead }: RunnerProps) {
+  const { speak, available } = useSpanishVoice()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState<number | null>(null) // item whose feedback is showing
-  const [leaving, setLeaving] = useState(false)
+  const [fresh] = useState(quiz.status !== 'GRADED')
 
   const total = quiz.items.length
   const pendingIndex = quiz.items.findIndex((i) => i.response_text === null)
@@ -61,16 +60,16 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
   const current = shown ?? (quiz.status === 'GENERATED' ? quiz.items[pendingIndex] : undefined)
 
   // The scene sits outside this component, so how lit it is travels as a CSS variable on the root.
-  const asking = !!current
+  const staged = !!current || quiz.status === 'GRADED'
   const lit = quiz.items.filter((i) => i.response_text !== null).length / total
   useEffect(() => {
-    if (!asking) return
+    if (!staged) return
     const root = document.documentElement
     root.style.setProperty('--lit', String(lit))
     return () => {
       root.style.removeProperty('--lit')
     }
-  }, [asking, lit])
+  }, [staged, lit])
 
   // Graded in the background: check back while this screen is open. The app shell also announces it.
   const grading = quiz.status === 'SUBMITTED' && quiz.grading
@@ -78,7 +77,7 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
     if (!grading) return
     const controller = new AbortController()
     const timer = setInterval(() => {
-      api.getAssessment(quiz.id, controller.signal).then((q) => !q.grading && onChange(q)).catch(() => {})
+      api.getAssessment(quiz.id, controller.signal).then((q) => !q.grading && smoothly(() => onChange(q))).catch(() => {})
     }, 3000)
     return () => {
       clearInterval(timer)
@@ -92,8 +91,11 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
     setError(null)
     try {
       const updated = await call(item.id)
-      onChange(updated)
-      if (review && (updated.status === 'GENERATED' || item.item_type !== 'WRITE')) setReviewing(item.id)
+      if (review && (updated.status === 'GENERATED' || item.item_type !== 'WRITE')) {
+        onChange(updated)
+        setReviewing(item.id)
+      } else if (updated.status === 'GENERATED') onChange(updated)
+      else smoothly(() => onChange(updated))
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) onChange(await api.getAssessment(quiz.id).catch(() => quiz))
       // A recording that couldn't be scored (silence, service down) leaves the question open to try again.
@@ -127,34 +129,9 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
     const losesPlace = quiz.kind !== 'BOSS' && lit > 0 && lit < 1
     return (
       <div className="q-stage">
-        <header className="q-top">
-          <h1 className="sr">{title}: question {position + 1} of {total}</h1>
-          {leaving ? (
-            <div className="q-leave" role="group" aria-label="Leave this quiz?">
-              <p>Leave now and you’ll start a new set next time.</p>
-              <button className="btn" onClick={onDone}>Leave</button>
-              <button className="btn primary" autoFocus onClick={() => setLeaving(false)}>Keep going</button>
-            </div>
-          ) : (
-            <>
-              <button className="q-close" aria-label={`Leave ${title.toLowerCase()}`} onClick={() => (losesPlace ? setLeaving(true) : onDone())}>
-                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-                  <path d="M4 4l12 12M16 4L4 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-                </svg>
-              </button>
-              <div className="q-steps" aria-hidden="true">
-                {quiz.items.map((i, k) => (
-                  <span key={i.id} className={`q-step ${shown?.id === i.id ? 'fresh ' : ''}${i.outcome?.toLowerCase() ?? (i.response_text !== null ? 'saved' : k === position ? 'now' : '')}`} />
-                ))}
-              </div>
-              <span className="q-count num" aria-hidden="true">
-                {current.stage && `${current.stage.charAt(0)}${current.stage.slice(1).toLowerCase()} · `}{position + 1} of {total}
-              </span>
-            </>
-          )}
-        </header>
+        <QuestionHeader title={title} items={quiz.items} current={current} answered={!!shown} confirmLeave={losesPlace} onLeave={onDone} />
         <Question key={current.id} item={current} answered={!!shown} run={run} last={pendingIndex === -1} busy={busy} error={error}
-          speak={speak} onAnswer={answer} onRecord={record} onSkip={skip} onNext={() => setReviewing(null)} />
+          speak={speak} onAnswer={answer} onRecord={record} onSkip={skip} onNext={() => (pendingIndex === -1 ? smoothly(() => setReviewing(null)) : setReviewing(null))} />
       </div>
     )
   }
@@ -203,51 +180,9 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
     )
   }
 
-  // ---------- results ----------
   return (
-    <>
-      <header className="page-head">
-        <h1>{quiz.correct} of {total} correct</h1>
-        <p className="lede num">{awardLine(quiz)}</p>
-      </header>
-      {quiz.progress && <ProgressRecap progress={quiz.progress} onThemes={onThemes} />}
-      {quiz.grammar_hints_unavailable && (
-        <p className="notice" role="status">The grammar checker was unavailable, so your sentences were graded without its hints.</p>
-      )}
-      <ol className="quiz-list">
-        {quiz.items.map((item) => (
-          <li className="card quiz-item" key={item.id}>
-            <div className="quiz-item-head">
-              <span className="cap">{SKILL_LABEL[item.skill] ?? item.skill}</span>
-              {item.outcome && <OutcomePill outcome={item.outcome} />}
-            </div>
-            <p className="quiz-prompt">{item.prompt}</p>
-            {item.payload.spanish && <p className="q-spanish small" lang="es">{item.payload.spanish}</p>}
-            {item.payload.cloze && (
-              <p className="q-spanish small" lang="es">{item.payload.cloze.before}<span className="gap">___</span>{item.payload.cloze.after}</p>
-            )}
-            {item.payload.input === 'audio' ? (
-              <>
-                <p className="q-spanish small" lang="es">{item.payload.text}</p>
-                <SpeechResultView item={item} speak={speak} />
-              </>
-            ) : (
-              <blockquote className="quiz-answer" lang="es">{item.response_text}</blockquote>
-            )}
-            {item.feedback && item.feedback !== 'Correct.' && <p className="quiz-feedback">{item.feedback}</p>}
-            {item.entry_id && onOpenWord && (
-              <button className="linkish small" onClick={() => onOpenWord(item.entry_id!)}>
-                Open <span lang="es">{item.concepts[0]}</span> in Words
-              </button>
-            )}
-          </li>
-        ))}
-      </ol>
-      <div className="actions">
-        <button className="btn primary" onClick={onDone}>Back to dashboard</button>
-        {onAgain && <button className="btn" onClick={onAgain}>Another quiz</button>}
-      </div>
-    </>
+    <Results quiz={quiz} fresh={fresh} title={title} xpNote={xpNote(quiz)} lead={lead} canListen={available} speak={speak}
+      onDone={onDone} onAgain={onAgain} onOpenWord={onOpenWord} onThemes={onThemes} />
   )
 }
 
@@ -319,7 +254,8 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
   async function open(id: number) {
     setLoading(true)
     try {
-      setQuiz(await api.getAssessment(id))
+      const opened = await api.getAssessment(id)
+      smoothly(() => setQuiz(opened))
       window.scrollTo({ top: 0 })
     } catch (err) {
       setError({ message: err instanceof ApiError ? err.message : 'Could not open that quiz.' })

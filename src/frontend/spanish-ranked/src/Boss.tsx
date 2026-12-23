@@ -96,10 +96,8 @@ export default function Boss({ onDone, onPractice, onOpenWord, onThemes }: {
 
   if (quiz) {
     return (
-      <>
-        {graded && state && <Outcome state={state} onPractice={onPractice} />}
-        <QuizRunner quiz={quiz} onChange={setQuiz} onDone={onDone} onOpenWord={onOpenWord} onThemes={onThemes} title="Boss battle" />
-      </>
+      <QuizRunner quiz={quiz} onChange={setQuiz} onDone={onDone} onOpenWord={onOpenWord} onThemes={onThemes} title="Boss battle"
+        lead={graded && state && <Outcome state={state} onPractice={onPractice} />} />
     )
   }
   if (!state) return error ? <p className="error" role="alert">{error}</p> : <p className="status">Loading…</p>

@@ -18,7 +18,7 @@ Dark only (`color-scheme: dark`). There is no light theme.
 | `--accent` / `--accent-hover` / `--accent-ink` | `#a9ae6e` / `#bcc17f` / `#12150e` | Olive: primary buttons, bar fills, focus ring |
 | `--nav-active` | `#5a6038` | Current nav item |
 | `--line` / `--line-strong` | bone at 12% / 28% | Hairlines and control borders |
-| `--lamp` | `#f0be68` (Sevilla: `#ffe2ae`) | Spanish the learner recalled, on the question screen. Never for controls |
+| `--lamp` | `#f0be68` (Sevilla: `#ffe2ae`) | Spanish the learner recalled, and scores that went up on the results page. Never for controls |
 | `--good` / `--bad` | `#a9ae6e` / `#e0a08a` | Status |
 | `--radius` / `--radius-card` | `6px` / `10px` | Controls / cards |
 | `--rail` | `15.5rem` | Rail width |
@@ -76,8 +76,16 @@ Dark only (`color-scheme: dark`). There is no light theme.
     - **The scene lights up** a step with every answer, right or wrong, through `--lit` (0–1) on `<html>`. A fixed scrim keeps text readable at full light.
     - **Inputs:** `.q-option` buttons (also keys 1–4), a `.q-gap` inside the sentence, a `.q-write` line, `.tile` buttons for word order, and Play and Slowly for listening. The `.accent-bar` and the key numbers are hidden on touch screens.
     - **Leaving** part-way asks first, because only a boss battle can be resumed.
-  - **Results** use `.quiz-item` cards with a skill caption, the outcome pill, the question context and a link to the word.
-  - **Outcome pills:** `hit` is solid olive, `partial` is outlined, `miss` uses `--bad`. They are always worded ("Correct", "Partly right", "Missed"), never shown by colour alone.
+  - **Results** (`Results.tsx`, `Results.css`) stay on the same stage. One thing per screen:
+    - **The overview** is one panel, laid out so a laptop shows all of it without scrolling. In order of weight: the score, one sentence on what improved, a mark per question, a small XP box, then skills and topics side by side. Graphs and per-question points stay behind "View detailed performance" (`SkillChart.tsx`); clicking a skill opens its own. Every mark, dot and question opens that answer.
+    - **The scene steps back.** Results tint and dim the photo with `--accent` mixed into `--bg`, so the tint follows the theme.
+    - **Up is `--lamp`, down is `--bad`.** The one use of the lamp colour that isn't a Spanish word: it still means "you got better at this".
+    - **Arriving** cross-fades from the last question (`motion.ts`, View Transitions), the panel rises, marks appear in turn and bars move from the old score to the new one. It plays once, never when coming back from an answer or with reduced motion.
+    - **Buttons sit at the same height** on every answer page, with "Back to results" always among them. The top left says "← Results"; an X is only for leaving.
+    - **One answer per page** (`AnswerReview.tsx`): the question, what the learner answered, the correct answer under it, what went wrong and how to remember it. Tips come from the server (`practice/tips.py`), built from the verb tables and the word bank, never from the model. Where nothing certain can be said, that part is left out.
+    - **A second try** ends the review. It reuses the question screen, is judged in the browser (`answers.ts`) and is never saved, so it earns no XP and leaves the score alone. Free sentences and readings can't be retried this way.
+    - Embers rise off the score only when everything is right.
+    - Text and graphs sit on opaque cards. Never set several answers as one run of text: they read as a single sentence.
 - Dashboard additions:
   - **`.recap-card`** ("Since last time") sits above the grid, with word chips (`.tag-link`) that open the word. While the warm-up is pending it holds the view's one primary button, and Start Study Session drops to outline.
   - **The skill profile** shows real bars once a skill has 8 answers, and the Vocabulary and Grammar rows sit below a hairline.

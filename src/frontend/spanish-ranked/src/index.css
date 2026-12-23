@@ -226,6 +226,17 @@ button:active:not(:disabled) {
   transform: scale(0.97);
 }
 
+button {
+  position: relative;
+}
+
+/* A pressed button shrinks away from its own edges. This keeps them clickable, or a press there never lands. */
+:where(button:active:not(:disabled))::before {
+  content: '';
+  position: absolute;
+  inset: -2%;
+}
+
 .btn:hover:not(:disabled) {
   background: var(--hover);
   border-color: var(--ink-2);

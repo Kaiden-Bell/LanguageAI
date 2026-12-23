@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import type { AssessmentItem } from './api'
+import { explanation } from './answers'
 import Embers from './Embers'
 import { OUTCOME_LABEL } from './labels'
 import { PlayIcon, SpeakAnswer, SpeechResultView } from './Speaking'
@@ -18,8 +19,9 @@ type Props = {
   error: string | null
   speak: (text: string, slow?: boolean) => void
   onAnswer: (text: string) => void
-  onRecord: (audio: Blob) => void
-  onSkip: () => void
+  /** Speaking questions only. */
+  onRecord?: (audio: Blob) => void
+  onSkip?: () => void
   onNext: () => void
 }
 
@@ -28,15 +30,6 @@ function sizeFor(text: string): string {
   const words = text.trim().split(/\s+/).length
   if (words <= 4 && text.length <= 28) return 'lg'
   return words <= 8 ? 'md' : 'sm'
-}
-
-/** The server's feedback without the part the screen already shows. */
-function explanation(item: AssessmentItem): string {
-  const text = item.feedback ?? ''
-  for (const lead of [`The answer is “${item.answer}”.`, 'Correct.']) {
-    if (text.startsWith(lead)) return text.slice(lead.length).trim()
-  }
-  return text
 }
 
 function Listen({ text, speak, autoplay }: { text: string; speak: Props['speak']; autoplay: boolean }) {
@@ -215,7 +208,7 @@ export default function Question({ item, answered, run, last, busy, error, speak
 
         {p.input === 'audio' && (answered
           ? <SpeechResultView item={item} speak={speak} />
-          : <SpeakAnswer item={item} busy={busy} speak={speak} onRecord={onRecord} onSkip={onSkip} />)}
+          : onRecord && onSkip && <SpeakAnswer item={item} busy={busy} speak={speak} onRecord={onRecord} onSkip={onSkip} />)}
       </form>
 
       <footer className="q-foot">

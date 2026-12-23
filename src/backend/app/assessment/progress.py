@@ -10,12 +10,6 @@ from .. import rules, themes
 from ..practice import boss, skills
 
 
-def _area(skill: str) -> str | None:
-    if skill == "GRAMMAR":
-        return "GRAMMAR"
-    return "VOCABULARY" if skill in ("VOCABULARY", "COMPREHENSION") else None
-
-
 def _held_before(conn: sqlite3.Connection, user_id: int, assessment_id: int, graded_at: str) -> tuple[int, str | None]:
     """(held rank index just before this quiz, rank this quiz's boss battle won or None)."""
     rows = conn.execute(
@@ -62,12 +56,13 @@ def quiz_progress(conn: sqlite3.Connection, user_id: int, assessment_id: int, so
     touched_skills, touched_areas = set(), set()
     for r in conn.execute("SELECT modality, skill FROM assessment_items WHERE assessment_id = ?", (assessment_id,)):
         touched_skills.add(r["modality"])
-        if _area(r["skill"]):
-            touched_areas.add(_area(r["skill"]))
+        if area := skills.area_of(r["skill"]):
+            touched_areas.add(area)
     changes = []
     if ev[0] is not None:
         then = skills.profile(conn, user_id, before_evidence_id=ev[0])
         now = skills.profile(conn, user_id, before_evidence_id=ev[1] + 1)
+        moves = skills.replay(conn, user_id, ev[0], ev[1])
         for group, touched in (("skills", touched_skills), ("areas", touched_areas)):
             old = {s["key"]: s for s in then[group]}
             for s in now[group]:
@@ -78,5 +73,6 @@ def quiz_progress(conn: sqlite3.Connection, user_id: int, assessment_id: int, so
                     "key": s["key"], "label": s["label"], "kind": "SKILL" if group == "skills" else "AREA",
                     "before": {k: o[k] for k in ("status", "score", "answers_needed")},
                     "after": {k: s[k] for k in ("status", "score", "answers_needed")},
+                    **moves.get(s["key"], {"trail": [], "steps": []}),
                 })
     return {"xp": xp, "skills": changes, "rank_up": rank_up}

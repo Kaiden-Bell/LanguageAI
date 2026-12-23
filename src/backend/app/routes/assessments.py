@@ -110,8 +110,8 @@ def activity(
 
 
 @router.get("/{assessment_id}", response_model=AssessmentOut)
-def get_assessment(assessment_id: int, user: CurrentUser = Depends(ready_user), conn=Depends(get_db)):
-    return load_assessment(conn, user.id, assessment_id, with_progress=True)
+def get_assessment(assessment_id: int, request: Request, user: CurrentUser = Depends(ready_user), conn=Depends(get_db)):
+    return load_assessment(conn, user.id, assessment_id, recap=request.app.state.verbs)
 
 
 def _needs_model(conn, assessment_id: int) -> bool:
@@ -142,7 +142,7 @@ def _grade(request: Request, conn, user: CurrentUser, assessment_id: int, model,
         raise HTTPException(409, str(exc))
     # Grading may have failed. That is not an HTTP error: the answers are saved and the response
     # reports "SUBMITTED" with a grading_error so the client can offer a retry.
-    return load_assessment(conn, user.id, assessment_id, with_progress=True)
+    return load_assessment(conn, user.id, assessment_id, recap=request.app.state.verbs)
 
 
 @router.post("/{assessment_id}/submit", response_model=AssessmentOut)

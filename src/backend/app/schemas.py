@@ -219,6 +219,8 @@ class AssessmentItemOut(BaseModel):
     # Revealed once the item has been checked.
     answer: str | None = None
     outcome: Outcome | None = None
+    # A missed answer in a finished quiz: {"missed", "remember"} (practice/tips.py).
+    tip: dict | None = None
     # Speaking questions, once answered: transcript, per-word and per-sound scores, timing
     # (practice/speaking.py). skipped: answered with "Skip", so not scored.
     speech: dict | None = None

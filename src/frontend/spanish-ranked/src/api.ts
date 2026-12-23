@@ -90,6 +90,8 @@ export type AssessmentItem = {
   entry_id: number | null
   answer: string | null
   outcome: Outcome | null
+  /** A missed answer, once the quiz is finished: why, and how to remember the right one. */
+  tip?: { missed: string | null; remember: string | null } | null
   /** Speaking questions, once answered. */
   speech?: SpeechResult | null
   /** A speaking question answered with Skip: not scored. */
@@ -155,6 +157,18 @@ export type Assessment = {
 
 export type SkillSnapshot = { status: 'ASSESSED' | 'NOT_ASSESSED'; score: number | null; answers_needed: number }
 
+export type SkillChange = {
+  key: string
+  label: string
+  kind: 'SKILL' | 'AREA'
+  before: SkillSnapshot
+  after: SkillSnapshot
+  /** The score after each of the last answers before this quiz. */
+  trail: number[]
+  /** The score after each answer in this quiz that counted; null until there are enough answers for one. */
+  steps: { item_id: number; outcome: Outcome; score: number | null }[]
+}
+
 export type QuizProgress = {
   xp: {
     before: number
@@ -166,7 +180,7 @@ export type QuizProgress = {
     next_rank: string | null
     boss_ready: boolean
   }
-  skills: { key: string; label: string; kind: 'SKILL' | 'AREA'; before: SkillSnapshot; after: SkillSnapshot }[]
+  skills: SkillChange[]
   rank_up: { rank: string; theme: { id: string; label: string } | null } | null
 }
 

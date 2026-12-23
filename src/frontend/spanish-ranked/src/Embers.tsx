@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { motionReduced } from './motion'
 
 type Ember = { x: number; y: number; vx: number; vy: number; size: number; born: number; life: number; phase: number }
 
@@ -7,10 +8,6 @@ const GLOW = 1.1
 const MAX_RUN = 5
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min)
-
-function motionReduced() {
-  return document.documentElement.dataset.motion === 'reduce' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
 
 function sprite(stops: [number, string][]) {
   const c = document.createElement('canvas')
