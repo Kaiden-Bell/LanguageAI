@@ -295,7 +295,7 @@ function App() {
         )}
       </aside>
       <main className="stage" data-view={signedIn ? view : 'signin'}>
-        <Scene sceneId={signedIn ? sceneId : null} />
+        <Scene sceneId={signedIn ? sceneId : null} night={signedIn && theme === 'medianoche'} />
         <div className="view">
           {unreachable && <p className="error" role="alert">Cannot reach the backend.</p>}
           {body}

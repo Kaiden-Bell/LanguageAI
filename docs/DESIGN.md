@@ -46,10 +46,15 @@ Dark only (`color-scheme: dark`). There is no light theme.
 - `Scene.tsx` shows one of five scenes per calendar day: Granada, Barcelona, Salamanca, Cantabria and Sevilla.
 - It fills the window on Today and during a quiz, is 26rem tall on sign-in, and 9rem on the other views. Over the scene sit a warm radial highlight, a left fade and a bottom fade to `--bg`, plus SVG grain.
 - **Photos:** each scene loads `public/scenes/<id>.webp` if the file exists. Without it, the scene's three-colour tint gradient shows instead.
+- **The hour** (`sky.ts`): the theme decides where, the learner's own clock decides what time it is there. Two gradients are blended into the photo (`--tone` multiplies, `--glow` screens): rose at sunrise, cool in the morning, clear at midday, gold in the evening, violet at dusk, blue at night. They drift between those rather than switch, and follow fixed hours, not the real sunset, which would need the learner's location.
+  - Medianoche is always night, as its name says.
+  - It sits under the scrims, so `--lit` still brightens whatever hour it is.
+  - Every new photo gets it for free. A wash can't change what is in the picture: a photo with street lamps on still reads as evening at noon, so prefer soft daylight without lit lamps.
+  - After changing a light or a scrim, measure text contrast at noon with everything lit. Toñanes is the worst case.
 - **Caption:** the top-right caption and the `role="img"` label appear only once a real photo has loaded, so the UI never describes an image that isn't there.
 - **Photo spec:**
   - 2560×1100 px WebP at quality ~80, under ~300 KB
-  - dusk or golden-hour light, with muted greens and ochres
+  - soft, even light with muted greens and ochres; the hour's light is added on top
   - keep the left third calm, because the headline sits over it; put the subject right of centre
   - no people, text or watermarks
 - **Credit:** add a `credit` string to the scene's entry in `SCENES` in `Scene.tsx` once a photo exists. Every shipped photo must be the owner's own or properly licensed.

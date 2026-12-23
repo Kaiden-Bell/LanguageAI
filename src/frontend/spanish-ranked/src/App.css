@@ -100,8 +100,11 @@
   overflow: hidden;
   background-size: cover;
   background-position: center;
-  /* Photo on top when it exists; the tinted gradient beneath is the fallback. */
+  /* From the bottom: the tinted gradient (the fallback), the photo when it exists, grain, then the hour's light. */
+  background-blend-mode: screen, multiply, normal, normal, normal, normal;
   background-image:
+    var(--glow, linear-gradient(#000, #000)),
+    var(--tone, linear-gradient(#fff, #fff)),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
     var(--photo, none),
     radial-gradient(60% 45% at 72% 80%, color-mix(in srgb, var(--s3) 85%, transparent), transparent 72%),
@@ -139,8 +142,11 @@
   text-align: right;
   line-height: 1.4;
   font-size: 0.78rem;
-  color: rgba(255, 255, 255, 0.78);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  /* Its own backing: at midday the sky behind it is nearly white. */
+  padding: 0.3rem 0.65rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 68%, transparent);
+  color: var(--ink);
 }
 
 .cap-place {
@@ -149,7 +155,7 @@
 
 .cap-credit {
   display: block;
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 /* ---------- view ---------- */
@@ -204,6 +210,7 @@
 }
 
 .signin {
+  --ink-3: var(--ink-2);
   max-width: 28rem;
   margin-top: 8rem;
 }

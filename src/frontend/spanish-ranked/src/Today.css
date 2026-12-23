@@ -181,7 +181,7 @@
       linear-gradient(
         90deg,
         color-mix(in srgb, var(--bg) 72%, transparent) 0%,
-        color-mix(in srgb, var(--bg) 67%, transparent) 60%,
+        color-mix(in srgb, var(--bg) 67%, transparent) 80%,
         color-mix(in srgb, var(--bg) 15%, transparent) 100%
       );
   }
@@ -202,9 +202,8 @@
     background: linear-gradient(
       0deg,
       var(--bg) 0%,
-      color-mix(in srgb, var(--bg) 66%, transparent) 45%,
-      color-mix(in srgb, var(--bg) 52%, transparent) 80%,
-      color-mix(in srgb, var(--bg) 25%, transparent) 100%
+      color-mix(in srgb, var(--bg) 71%, transparent) 45%,
+      color-mix(in srgb, var(--bg) 71%, transparent) 100%
     );
   }
 

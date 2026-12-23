@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
+import { skyAt } from './sky'
 
 type SceneDef = {
   id: string
@@ -14,11 +15,11 @@ type SceneDef = {
 
 // Photos live at public/scenes/<id>.webp. Until a file exists the tinted gradient shows instead.
 const SCENES: SceneDef[] = [
-  { id: 'granada', place: 'Granada', title: 'The Alhambra at dusk', s1: '#2b2f3a', s2: '#8a6a4a', s3: '#c28a5a' },
+  { id: 'granada', place: 'Granada', title: 'The Alhambra', s1: '#2b2f3a', s2: '#8a6a4a', s3: '#c28a5a' },
   { id: 'tonanes', place: 'Cantabria', title: 'Cliffs at Toñanes on the coast path', credit: 'Photo: Hotelpalacion, CC BY-SA 4.0, Wikimedia Commons', s1: '#1f2a33', s2: '#5d6f78', s3: '#c9b48f' },
   { id: 'salamanca', place: 'Salamanca', title: 'The old university', s1: '#2a1f18', s2: '#6b4a2f', s3: '#b88a4f' },
   { id: 'cantabria', place: 'Cantabria', title: 'Estuary and green hills on the coast', credit: 'Photo: Pexels, free to use', s1: '#18262a', s2: '#3f6a5c', s3: '#9fb59a' },
-  { id: 'sevilla', place: 'Sevilla', title: 'The Torre del Oro at dusk', credit: 'Photo: Benjamin Smith, CC BY-SA 4.0, Wikimedia Commons', s1: '#2a2218', s2: '#7c6a3a', s3: '#d0a95c' },
+  { id: 'sevilla', place: 'Sevilla', title: 'The Torre del Oro', credit: 'Photo: Benjamin Smith, CC BY-SA 4.0, Wikimedia Commons', s1: '#2a2218', s2: '#7c6a3a', s3: '#d0a95c' },
 ]
 
 /** One scene per calendar day, the same all day. */
@@ -28,9 +29,30 @@ function todaysScene(): SceneDef {
   return SCENES[day % SCENES.length]
 }
 
-/** sceneId pins one scene (a theme's); otherwise the scene changes daily. */
-export default function Scene({ sceneId }: { sceneId?: string | null }) {
+function hourNow() {
+  const now = new Date()
+  return now.getHours() + now.getMinutes() / 60
+}
+
+/** The learner's own time of day. Kept up to date, since the app may stay open from afternoon into the evening. */
+function useHour() {
+  const [hour, setHour] = useState(hourNow)
+  useEffect(() => {
+    const update = () => setHour(hourNow())
+    const timer = setInterval(update, 5 * 60_000)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [])
+  return hour
+}
+
+/** sceneId pins one scene (a theme's); otherwise the scene changes daily. night keeps it night whatever the clock says. */
+export default function Scene({ sceneId, night = false }: { sceneId?: string | null; night?: boolean }) {
   const [daily] = useState(todaysScene)
+  const hour = useHour()
   const scene = SCENES.find((s) => s.id === sceneId) ?? daily
   const src = `/scenes/${scene.id}.webp`
   const [loaded, setLoaded] = useState<string | null>(null)
@@ -47,6 +69,7 @@ export default function Scene({ sceneId }: { sceneId?: string | null }) {
   }, [src])
 
   const style = {
+    ...skyAt(night ? 0 : hour),
     '--s1': scene.s1,
     '--s2': scene.s2,
     '--s3': scene.s3,
