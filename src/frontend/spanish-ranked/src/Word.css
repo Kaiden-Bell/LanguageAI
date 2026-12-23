@@ -1,0 +1,234 @@
+/* ---------- one word ---------- */
+
+/* One continuous page. Size sets the order of importance: the word, its meaning, their sentences, then the rest. */
+.w-page {
+  max-width: 46rem;
+}
+
+.w-page h2 {
+  font: 600 1.05rem/1.4 var(--font-ui);
+}
+
+.w-small {
+  color: var(--ink-2);
+  font-size: 0.92rem;
+}
+
+.w-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.w-top .back {
+  margin-bottom: 0;
+}
+
+.w-head {
+  padding: 0.75rem 0 2rem;
+}
+
+.w-head h1 {
+  font-size: clamp(2.2rem, 5vw, 3rem);
+  overflow-wrap: anywhere;
+}
+
+.w-kind {
+  margin-top: 0.15rem;
+  color: var(--ink-2);
+  font: italic 1rem/1.5 var(--font-display);
+}
+
+.w-meaning {
+  margin-top: 0.75rem;
+  font-size: 1.35rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.w-edit {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -0.6rem 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-2);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.w-edit:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.w-define {
+  margin-top: 1rem;
+}
+
+.w-define label {
+  color: var(--ink-2);
+}
+
+.w-define > div {
+  display: flex;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.w-define .q-write {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: 1.35rem/1.4 var(--font-ui);
+}
+
+.w-define > .w-small {
+  margin-top: 0.5rem;
+}
+
+.w-section {
+  padding: 1.75rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.w-section figure {
+  margin: 1rem 0 0;
+}
+
+.w-section figcaption {
+  margin-top: 0.2rem;
+}
+
+.w-section mark {
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+
+.w-section mark.lit {
+  color: var(--lamp);
+  text-decoration: none;
+}
+
+.w-rows {
+  margin: 0.5rem 0 -0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.w-rows li {
+  border-radius: var(--radius);
+}
+
+.w-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 0.1rem 1.5rem;
+  align-items: baseline;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+
+.w-es {
+  font: 1.25rem/1.4 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.w-en {
+  color: var(--ink-2);
+  text-align: right;
+}
+
+.w-row .w-small {
+  grid-column: 1 / -1;
+}
+
+button.w-row {
+  cursor: pointer;
+}
+
+button.w-row .w-es {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 0.2em;
+}
+
+button.w-row:hover .w-es {
+  text-decoration-color: currentColor;
+}
+
+.w-fold {
+  border-top: 1px solid var(--line);
+}
+
+.w-fold summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.w-fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.w-fold summary > span {
+  display: grid;
+}
+
+.w-fold summary svg {
+  flex: none;
+  color: var(--ink-2);
+  transition: transform 0.2s var(--ease-out);
+}
+
+.w-fold[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.w-fold summary:hover h2 {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.w-inside {
+  padding-bottom: 1.75rem;
+}
+
+.w-log {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.w-log span {
+  margin-left: 0.5rem;
+  color: var(--ink-2);
+}
+
+.w-page > .foot {
+  margin: 0;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}

@@ -9,9 +9,9 @@ import sqlite3
 from datetime import datetime, timezone
 
 from .. import db
-from .analyze import TermAnalysis, WordAnalysis, analyze, normalize, tokens
+from .analyze import TermAnalysis, WordAnalysis, analyze, cut, normalize, plain, read_as_noun, tokens
 from .parse import ParsedTerm, parse_term
-from .grammar_terms import CORE_TENSES, FUNCTION_GLOSS, PERSONS, TENSES, describe_form
+from .grammar_terms import CORE_TENSES, FUNCTION_GLOSS, PERSONS, TENSES, describe_form, FUNCTION_WORDS
 from .sources import ATTRIBUTION
 from .verbs import VerbData
 
@@ -112,6 +112,7 @@ def ingest_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, concept
     if parsed.is_english:
         return []
     analysis: TermAnalysis = analyze(parsed.spanish, verbs)
+    read_as_noun(analysis, parsed.meaning)
     if meaning and analysis.head and analysis.head.pos == "ENGLISH":
         analysis.head.pos = None  # "once" is eleven here: they said so
     if not analysis.content_words:
@@ -381,14 +382,15 @@ def list_entries(conn: sqlite3.Connection, user_id: int, q: str = "", kind: str 
     term = normalize(q)
     infinitives: list[str] = []
     if term:
-        like = f"%{term}%"
+        like = f"%{plain(term)}%"
+        conn.create_function("PLAIN", 1, plain, deterministic=True)
         if verbs and len(tokens(term)) == 1:
             infinitives = list(dict.fromkeys(verbs.infinitives_for(term)))
         verb_match = f" OR l.lemma IN ({','.join('?' * len(infinitives))})" if infinitives else ""
         where.append(
-            "(LOWER(COALESCE(l.lemma, e.phrase_text)) LIKE ? OR LOWER(COALESCE(e.user_translation, '')) LIKE ?"
-            " OR LOWER(COALESCE(e.auto_translation, '')) LIKE ? OR LOWER(COALESCE(l.senses_json, '')) LIKE ?"
-            f" OR EXISTS (SELECT 1 FROM bank_forms f WHERE f.bank_entry_id = e.id AND f.form LIKE ?){verb_match})"
+            "(PLAIN(COALESCE(l.lemma, e.phrase_text)) LIKE ? OR PLAIN(COALESCE(e.user_translation, '')) LIKE ?"
+            " OR PLAIN(COALESCE(e.auto_translation, '')) LIKE ? OR LOWER(COALESCE(l.senses_json, '')) LIKE ?"
+            f" OR EXISTS (SELECT 1 FROM bank_forms f WHERE f.bank_entry_id = e.id AND PLAIN(f.form) LIKE ?){verb_match})"
         )
         args += [like] * 5 + infinitives
     order = {
@@ -401,23 +403,40 @@ def list_entries(conn: sqlite3.Connection, user_id: int, q: str = "", kind: str 
         f"SELECT COUNT(*) FROM bank_entries e LEFT JOIN lexemes l ON l.id = e.lexeme_id{clause}", args
     ).fetchone()[0]
     rows = conn.execute(f"{ENTRY_SELECT}{clause} ORDER BY {order} LIMIT ? OFFSET ?", [*args, limit, offset]).fetchall()
+    own = [(r[0], tokens(r[0])) for r in conn.execute(
+        "SELECT st.sentence_text FROM study_sentences st JOIN study_sessions ss ON ss.id = st.study_session_id"
+        " WHERE ss.user_id = ? ORDER BY st.id DESC", (user_id,))]
     out = []
     for r in rows:
         s = summary(conn, r)
+        s["sentence"] = _own_sentence(verbs, r, s["forms_seen"], own)
         s["matched_form"] = _matched_form(conn, r, term, infinitives) if term else None
         out.append(s)
     return total, out
 
 
+def _own_sentence(verbs: VerbData | None, row: sqlite3.Row, met: list[str], own: list[tuple[str, list[str]]]) -> str | None:
+    """Their newest sentence with this word: in a form they logged if there is one, in any form if not."""
+    if row["kind"] == "PHRASE":
+        needle = f" {' '.join(tokens(row['phrase_text']))} "
+        return next((text for text, words in own if needle in f" {' '.join(words)} "), None)
+    logged = {row["lemma"], *met}
+    found = next((text for text, words in own if logged & set(words)), None)
+    if found or not verbs or not own:
+        return found
+    forms = _all_forms(verbs, row, met) - FUNCTION_WORDS
+    return next((text for text, words in own if forms & set(words)), None)
+
+
 def _matched_form(conn: sqlite3.Connection, row: sqlite3.Row, term: str, infinitives: list[str]) -> str | None:
     """The form the search found inside a word entry, when it isn't the headword itself."""
-    if row["kind"] != "WORD" or term in row["headword"]:
+    if row["kind"] != "WORD" or plain(term) in plain(row["headword"]):
         return None
     forms = [r[0] for r in conn.execute("SELECT form FROM bank_forms WHERE bank_entry_id = ? ORDER BY first_seen_at",
                                         (row["id"],))]
     if term in forms or row["lemma"] in infinitives:
         return term
-    return next((f for f in forms if term in f and f != row["headword"]), None)
+    return next((f for f in forms if plain(term) in plain(f) and f != row["headword"]), None)
 
 
 def counts(conn: sqlite3.Connection, user_id: int) -> dict[str, int]:
@@ -502,22 +521,23 @@ def detail(conn: sqlite3.Connection, verbs: VerbData, user_id: int, entry_id: in
 
     # The learner's own sentences that use this word or phrase, and for each form met, the sentences
     # (yours first, then dictionary examples) that use that exact form.
-    forms_set = _all_forms(verbs, row, seen)
+    if row["kind"] == "PHRASE":
+        targets = {tuple(tokens(row["phrase_text"]))}
+    else:
+        # "para" is a form of parar, but in a sentence it is nearly always the little word.
+        targets = {(f,) for f in (_all_forms(verbs, row, seen) - FUNCTION_WORDS) | set(seen) | {row["lemma"]}}
     mine = []
     per_form: dict[str, list[dict]] = {f["form"]: [] for f in forms}
     for s in conn.execute(
-        "SELECT st.sentence_text, ss.id AS session_id, ss.created_at FROM study_sentences st"
+        "SELECT st.sentence_text, ss.id AS session_id, ss.created_at, ss.context_text FROM study_sentences st"
         " JOIN study_sessions ss ON ss.id = st.study_session_id WHERE ss.user_id = ? ORDER BY ss.id DESC",
         (user_id,),
     ):
         text = s["sentence_text"]
         words = tokens(text)
-        if row["kind"] == "PHRASE":
-            hit = f" {' '.join(tokens(row['phrase_text']))} " in f" {' '.join(words)} "
-        else:
-            hit = bool(forms_set & set(words))
-        if hit and len(mine) < 10:
-            mine.append(dict(s))
+        parts = cut(text, targets)
+        if any(p["hit"] for p in parts) and len(mine) < 10:
+            mine.append({**dict(s), "parts": parts})
         for form, found in per_form.items():
             if len(found) < FORM_SENTENCES and form in words:
                 found.append({"es": text, "en": None, "source": "YOURS"})

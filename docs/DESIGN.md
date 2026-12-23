@@ -18,7 +18,7 @@ Dark only (`color-scheme: dark`). There is no light theme.
 | `--accent` / `--accent-hover` / `--accent-ink` | `#a9ae6e` / `#bcc17f` / `#12150e` | Olive: primary buttons, bar fills, focus ring |
 | `--nav-active` | `#5a6038` | Current nav item |
 | `--line` / `--line-strong` | bone at 12% / 28% | Hairlines and control borders |
-| `--lamp` | `#f0be68` (Sevilla: `#ffe2ae`) | Spanish the learner recalled, and scores that went up on the results page. Never for controls |
+| `--lamp` | `#f0be68` (Sevilla: `#ffe2ae`) | Spanish the learner recalled (also lit words in the Notebook), and scores that went up on the results page. Never for controls |
 | `--good` / `--bad` | `#a9ae6e` / `#e0a08a` | Status |
 | `--radius` / `--radius-card` | `6px` / `10px` | Controls / cards |
 | `--rail` | `15.5rem` | Rail width |
@@ -26,7 +26,7 @@ Dark only (`color-scheme: dark`). There is no light theme.
 
 ## Type
 
-- **Display:** Libre Caslon Text, at 400, 400 italic and 700. Used for headings, the greeting, the italic sub-line, recent-session terms and the Spanish sentences in History.
+- **Display:** Libre Caslon Text, at 400, 400 italic and 700. Used for headings, the greeting, the italic sub-line, recent-session terms and the Spanish sentences in the Notebook.
 - **UI:** Albert Sans, at 400, 500 and 600. Used for everything else.
 - Both fonts are self-hosted through `@fontsource` and imported in `main.tsx`. The app makes no requests to Google Fonts or any other third party, which PRODUCT.md requires.
 - Card section labels (`.card-head h2`) are uppercase UI font, tracked `.12em`. They are the only tracked uppercase apart from the brand subtitle.
@@ -35,16 +35,16 @@ Dark only (`color-scheme: dark`). There is no light theme.
 
 - **Shell:** a sticky full-height left rail containing:
   - the brand: "Language AI" with "LEARN SPANISH" under it
-  - the nav: Today, Study, Quiz, Words, History
+  - the nav: Today, Study, Quiz, Notebook
   - a footer with "Signed in as" and Sign out
-- **Below 960px:** the rail becomes a top bar. Brand and Sign out sit on the first row, and the nav takes its own full-width row, spread edge to edge with tighter padding, so all five items fit a 360px phone without scrolling.
+- **Below 960px:** the rail becomes a top bar. Brand and Sign out sit on the first row, and the nav takes its own full-width row, spread edge to edge with tighter padding, so all four items fit a 360px phone without scrolling.
 - **Content:** `.view` is capped at 76rem and has a fluid side gutter.
 - **Today** fills the window with the day's scene: words on the left, the place on the right. Below 960px the place sits above the words. See Components.
 
 ## Scene banner
 
 - `Scene.tsx` shows one of five scenes per calendar day: Granada, Barcelona, Salamanca, Cantabria and Sevilla.
-- It fills the window on Today and during a quiz, is 26rem tall on sign-in, and 9rem on the other views. Over the scene sit a warm radial highlight, a left fade and a bottom fade to `--bg`, plus SVG grain.
+- It fills the window on Today and during a quiz, is 26rem tall on sign-in, hidden in the Notebook, and 9rem on the other views. Over the scene sit a warm radial highlight, a left fade and a bottom fade to `--bg`, plus SVG grain.
 - **Photos:** each scene loads `public/scenes/<id>.webp` if the file exists. Without it, the scene's three-colour tint gradient shows instead.
 - **The hour** (`sky.ts`): the theme decides where, the learner's own clock decides what time it is there. Two gradients are blended into the photo (`--tone` multiplies, `--glow` screens): rose at sunrise, cool in the morning, clear at midday, gold in the evening, violet at dusk, blue at night. They drift between those rather than switch, and follow fixed hours, not the real sunset, which would need the learner's location.
   - Medianoche is always night, as its name says.
@@ -102,23 +102,30 @@ Dark only (`color-scheme: dark`). There is no light theme.
   - **What is missing is said at the line it is missing from**, one at a time, with the cursor put there.
   - **The draft survives** leaving the page or reloading. Saving, discarding or signing out clears it.
 - Analytics holds the skill profile (`SkillProfile.tsx`): real bars once a skill has 8 answers. The rank card there gains a `.boss-callout` when a boss battle is open.
-- Settings (`Settings.tsx`), opened from the Settings button next to Sign out (in the rail, or in the top bar on phones), so the main nav stays at five items. The page is a stack of cards:
+- Settings (`Settings.tsx`), opened from the Settings button next to Sign out (in the rail, or in the top bar on phones), so the main nav stays at four items. The page is a stack of cards:
   - **Practice:** quiz and warm-up length, listening on or off, and the Spanish voice and speed. Voice and speed are saved on the device, the rest on the server.
   - **Motion:** a `.seg` with "Follow my device" and "Always reduce".
   - **Account:** change the password, and sign out other devices.
   - **Reset all data:** a `.danger` card. Its `.btn.danger-btn` stays disabled until the password is entered and RESET is typed.
   - "Always reduce" sets `data-motion="reduce"` on `<html>`, which index.css treats like `prefers-reduced-motion`.
 - Boss (`Boss.tsx`): an intro card listing the stages and the pass rules, then the runner. The result card is `.boss-result.won` / `.lost`, with a `.boss-stages` table. Every stage is labelled "Passed" or "Not yet" in words.
-- Word bank (`WordBank.tsx`):
-  - **The list** uses `.bank-row` buttons in a hairline list. Each row shows the headword in the display font, the translation (clamped to two lines), a meta line with the part of speech and the forms seen, and a `.strength` pill.
-  - **Strength pills** are always worded: "Not tested yet", "Needs practice" (`--bad` outline), "Learning", "Strong" (filled).
-  - **The detail page** is a `2fr / 1fr` `.word-grid` with:
-    - main column: the form you met (who and when), the conjugation table, and sentences
-    - side column: your translation, meanings, linked phrases or words, and your history
+- Notebook (`Notebook.tsx`, `Notebook.css`, with the word list in `WordBank.tsx`) holds everything the learner kept. It is a page to read: no photo, no cards in the lists, 60rem wide throughout.
+  - **By day** (the default): their sentences lead, in the display font, under Today, Yesterday, a weekday or a date. Under them the words with their meanings, then one small line for where, what and how long. Edit and Delete appear at the end of that line when the entry is pointed at or focused. Touch screens show only Edit, with Delete inside it.
+  - **Editing** happens in place and covers the sentences, the meanings and where it was met, not the words themselves. A corrected meaning changes on the word's page too, and the other way round.
+  - **Hide translations** covers every meaning until it is tapped, for a casual look back. Nothing is scored and it never counts as a review.
+  - **By word:** the word, its meaning and their newest sentence with it. Everything from the dictionary waits on the word's own page.
+  - **Golden words** (`.lit`, `--lamp`) are ones they got right the last time they were asked. The notebook fills with light as they learn. It marks the word, not the link: links are shown by the underline. A line at the top says what it means, and only once something is lit.
+  - **The server cuts the sentences up** (`lexicon/notebook.py`). A kept phrase wins over the words in it, and a form never logged is only matched by how it reads there, so "mi casa" isn't a form of *casar*.
+  - **Going back** from a word returns to the same search, order, scroll position and focus.
+  - **A word's page** (`Word.tsx`, `Word.css`) is one continuous page, 46rem wide, divided by hairlines and never by cards. In order:
+    - the word, then its meaning, edited in place with the pencil. With no meaning yet, the question "What does it mean?" stands there instead
+    - "From your life": their sentences, with the word marked in them. This is the only place on the page they appear
+    - the forms they met, one line of grammar each ("Imperfect subjunctive · yo"), or a phrase word by word, then linked phrases
+    - reference, folded to a line each (`.w-fold`): all meanings, other examples, conjugation, history. A search for a form they haven't met opens the conjugation at that form
   - **The conjugation table** (`.conj`) sits in a horizontally scrollable `.conj-scroll` so the page itself never scrolls sideways. Forms the learner has logged are `<mark>`ed with an olive outline. The table shows the main tenses and persons by default, with a toggle for all of them.
   - Source attribution sits in `.foot` under the page.
 - A model or grammar checker outage is a `.hint` on the quiz start screen, the only place it changes anything.
-- `.card` and `.panel` are translucent surfaces. `.notice` is the save confirmation, `.error` the error box, `.empty` the dashed empty state, and `.tags` and `.sentences` are used in History entries.
+- `.card` and `.panel` are translucent surfaces. `.notice` is the save confirmation and `.error` the error box.
 
 ## Rules
 

@@ -25,7 +25,7 @@ function Term({ term, index, open, problem, onChange, onSwap, onRemove }: {
   onSwap: (t: DraftTerm) => void
   onRemove: () => void
 }) {
-  const preview = useTermPreview(open ? term.text : '')
+  const preview = useTermPreview(open ? term.text : '', term.meaning)
   const n = index ? ` ${index + 1}` : ''
   const english = !!preview?.english_only
   const swap = () => onSwap({ ...term, text: term.meaning, meaning: term.text })

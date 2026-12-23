@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from ..deps import CurrentUser, get_db, ready_user
-from ..lexicon import bank
+from ..lexicon import bank, notebook
 from ..lexicon.enrich import preview
 
 router = APIRouter(prefix="/api", tags=["word-bank"])
@@ -68,6 +68,18 @@ def list_bank(
     return {"total": total, "items": items, "counts": bank.counts(conn, user.id)}
 
 
+@router.get("/notebook")
+def notebook_by_day(
+    request: Request,
+    q: str = Query("", max_length=100),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    user: CurrentUser = Depends(ready_user),
+    conn=Depends(get_db),
+):
+    return notebook.by_day(conn, request.app.state.verbs, user.id, q, limit, offset)
+
+
 @router.get("/bank/{entry_id}")
 def get_bank_entry(entry_id: int, request: Request, user: CurrentUser = Depends(ready_user), conn=Depends(get_db)):
     out = bank.detail(conn, request.app.state.verbs, user.id, entry_id)
@@ -95,8 +107,9 @@ def patch_bank_entry(
 def lookup(
     request: Request,
     term: str = Query(min_length=1, max_length=200),
+    meaning: str = Query("", max_length=200),
     user: CurrentUser = Depends(ready_user),
     conn=Depends(get_db),
 ):
     state = request.app.state
-    return preview(conn, state.sources, state.verbs, term)
+    return preview(conn, state.sources, state.verbs, term, meaning)

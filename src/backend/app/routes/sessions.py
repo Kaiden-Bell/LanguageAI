@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from .. import db, progression
 from ..deps import CurrentUser, get_db, ready_user
-from ..lexicon import bank
-from ..schemas import AwardOut, StudySessionCreated, StudySessionIn, StudySessionOut, StudySessionPage, normalize_token
+from ..lexicon import bank, notebook
+from ..schemas import AwardOut, StudySessionCreated, StudySessionIn, StudySessionOut, StudySessionPage, StudySessionPatch, normalize_token
 
 router = APIRouter(prefix="/api/study-sessions", tags=["study-sessions"])
 
@@ -127,6 +127,33 @@ def get_study_session(session_id: int, user: CurrentUser = Depends(ready_user), 
     ).fetchone()
     if row is None:
         raise HTTPException(404, "Study session not found.")
+    return _hydrate(conn, [row])[0]
+
+
+@router.patch("/{session_id}", response_model=StudySessionOut)
+def edit_study_session(session_id: int, body: StudySessionPatch, request: Request,
+                       user: CurrentUser = Depends(ready_user), conn=Depends(get_db)):
+    if conn.execute("SELECT 1 FROM study_sessions WHERE id = ? AND user_id = ?", (session_id, user.id)).fetchone() is None:
+        raise HTTPException(404, "Study session not found.")
+    with conn:
+        if body.context_text is not None:
+            conn.execute("UPDATE study_sessions SET context_text = ? WHERE id = ?", (body.context_text, session_id))
+        if body.sentences is not None:
+            # In place: a sentence's id is its age, and a corrected old one must not pass for the newest.
+            ids = [r["id"] for r in conn.execute(
+                "SELECT id FROM study_sentences WHERE study_session_id = ? ORDER BY id", (session_id,))]
+            if len(body.sentences) > len(ids):
+                raise HTTPException(422, "Log a new session to add a sentence.")
+            for sentence_id, text in zip(ids, body.sentences):
+                conn.execute("UPDATE study_sentences SET sentence_text = ? WHERE id = ?", (text, sentence_id))
+            for sentence_id in ids[len(body.sentences):]:
+                conn.execute("DELETE FROM study_sentences WHERE id = ?", (sentence_id,))
+        try:
+            for m in body.meanings:
+                notebook.set_meaning(conn, request.app.state.verbs, user.id, session_id, m.term_id, m.entry_id, m.meaning)
+        except LookupError:
+            raise HTTPException(404, "That word is not in this session.")
+    row = conn.execute(f"SELECT {_COLUMNS} FROM study_sessions WHERE id = ?", (session_id,)).fetchone()
     return _hydrate(conn, [row])[0]
 
 

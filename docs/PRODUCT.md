@@ -23,7 +23,7 @@ Learners choose what to study, log it, and practise with their own word bank. Th
 - One Docker container: React/TypeScript frontend, Python/FastAPI backend, SQLite on a persistent volume, local text-model inference, and LanguageTool as an advisory grammar checker.
 - Single administrator login; password change forced on first login.
 - Day boundaries for streaks and daily XP caps use one configured timezone.
-- From the Today screen, learners can start the day's warm-up. They can also log a self-study session, review it in History, take a quiz and see their feedback, XP, rank and streak.
+- From the Today screen, learners can start the day's warm-up. They can also log a self-study session, review it in the Notebook, take a quiz and see their feedback, XP, rank and streak.
 
 ## Capabilities and Constraints
 - Primary CTA: Start Study Session. Secondary: Quick Assessment.
@@ -42,7 +42,7 @@ Name: Language AI. Spanish is the first language. Authority for scope and rules:
 
 ## Evidence on Hand
 - `MVP_DESIGN.md` (Level 1 design, data model, progression rules, AI assessment contract).
-- Working backend and a basic frontend (login, Today, new session, history) in `src/`.
+- Working backend and a basic frontend (login, Today, new session, notebook) in `src/`.
 - No real learner data, testimonials, or photography assets exist yet. Do not fabricate them. Imagery in prototypes is placeholder only.
 
 ## Product Principles

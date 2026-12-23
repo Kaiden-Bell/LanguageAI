@@ -1,0 +1,385 @@
+/* ---------- notebook ---------- */
+
+/* A page to read, so no photo above it. */
+.stage[data-view='notebook'] .scene {
+  display: none;
+}
+
+.stage[data-view='notebook'] .view {
+  padding-top: 2.75rem;
+}
+
+.notebook {
+  max-width: 60rem;
+}
+
+.notebook[hidden] {
+  display: none;
+}
+
+.n-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.n-head h1 {
+  font-size: clamp(2rem, 4vw, 2.75rem);
+}
+
+.n-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin: 1.5rem 0 2rem;
+}
+
+.n-tools .seg {
+  flex: none;
+}
+
+.n-tools > input {
+  flex: 1 1 14rem;
+  width: auto;
+}
+
+.notebook .add-words {
+  margin: 1.5rem 0 0;
+}
+
+.lit {
+  color: var(--lamp);
+}
+
+.n-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  margin-bottom: 0.75rem;
+  color: var(--ink-2);
+  font-size: 0.95rem;
+}
+
+.n-day {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  gap: 0 1.5rem;
+  padding: 1.75rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.n-day h2 {
+  position: sticky;
+  top: 1.75rem;
+  align-self: start;
+  font: 500 0.95rem/2.2rem var(--font-ui);
+  color: var(--ink-2);
+}
+
+.n-entry + .n-entry {
+  margin-top: 1.5rem;
+}
+
+.n-sentence {
+  font: 400 clamp(1.35rem, 3.2vw, 1.7rem)/1.4 var(--font-display);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.n-sentence + .n-sentence {
+  margin-top: 0.5rem;
+}
+
+.n-word {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 0.22em;
+  border-radius: 2px;
+}
+
+.n-word:hover,
+.n-term:hover {
+  text-decoration-color: currentColor;
+}
+
+.n-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.75rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.n-words li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+  min-height: 44px;
+  line-height: 44px;
+}
+
+.n-term {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 1.05rem/1.4 var(--font-display);
+  text-align: left;
+  text-decoration: underline transparent;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+}
+
+.n-term.lit {
+  color: var(--lamp);
+}
+
+.n-meaning {
+  color: var(--ink-2);
+  line-height: 1.4;
+}
+
+.n-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.25rem;
+  color: var(--ink-3);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.n-actions {
+  display: flex;
+  gap: 1.25rem;
+}
+
+.n-actions button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.n-actions button:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Out of the way until the entry is pointed at or reached by keyboard. */
+@media (hover: hover) {
+  .n-actions {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .n-entry:hover .n-actions,
+  .n-actions:focus-within {
+    opacity: 1;
+  }
+}
+
+/* Nothing to point with: only Edit shows, and deleting is inside it. */
+@media (hover: none) {
+  .n-delete {
+    display: none;
+  }
+}
+
+.n-hide {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  margin-left: auto;
+  cursor: pointer;
+}
+
+.n-hide input {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  accent-color: var(--accent);
+}
+
+.n-cover {
+  min-height: 32px;
+  padding: 0 0.65rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--hover);
+  color: var(--ink-2);
+  font: 0.9rem/1.4 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.n-cover:hover {
+  color: var(--ink);
+}
+
+.n-cover.shown {
+  background: none;
+  padding-inline: 0;
+  font-size: 1rem;
+}
+
+.n-edit {
+  display: grid;
+  gap: 1rem;
+}
+
+.n-edit label > span:first-child {
+  color: var(--ink-2);
+  font-size: 0.95rem;
+}
+
+.n-edit-word {
+  color: var(--ink);
+  font-family: var(--font-display);
+}
+
+.n-edit .q-write {
+  margin: 0;
+}
+
+.n-edit-delete {
+  margin-left: auto;
+}
+
+.n-confirm {
+  margin-top: 0.75rem;
+  color: var(--ink-2);
+  max-width: 60ch;
+}
+
+.n-confirm .actions {
+  margin-top: 0.75rem;
+}
+
+.n-empty {
+  padding: 2.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.n-empty p {
+  margin-bottom: 1.25rem;
+  color: var(--ink-2);
+  max-width: 46ch;
+}
+
+/* ---------- by word ---------- */
+
+.n-sort {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.n-sort label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--ink-2);
+  font-size: 0.95rem;
+}
+
+.n-sort select {
+  width: auto;
+}
+
+.n-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.n-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.3rem 1.25rem;
+  align-items: baseline;
+  width: 100%;
+  padding: 1rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.n-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.9rem;
+  min-width: 0;
+}
+
+.n-headword {
+  font: 1.35rem/1.35 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.n-row:hover .n-headword {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.n-status {
+  color: var(--ink-3);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.n-status.weak {
+  color: var(--bad);
+}
+
+.n-own {
+  grid-column: 1 / -1;
+  color: var(--ink-2);
+  font: italic 1.05rem/1.45 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .stage[data-view='notebook'] .view {
+    padding-top: 1.75rem;
+  }
+
+  .n-day {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.25rem 0;
+  }
+
+  .n-day h2 {
+    position: static;
+    line-height: 1.4;
+    margin-bottom: 0.6rem;
+  }
+
+  .n-tools .seg {
+    width: 100%;
+  }
+
+  .n-tools .seg button {
+    flex: 1;
+  }
+}

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .. import db
 from . import bank
-from .analyze import analyze, tokens
+from .analyze import analyze, read_as_noun, tokens
 from .cache import cached, peek
 from .grammar_terms import describe_form
 from .parse import parse_term
@@ -191,13 +191,15 @@ def enrich_phrase(conn: sqlite3.Connection, sources: LexiconSources, entry_id: i
                      (body if status == "ok" else entry["auto_translation"], final, entry_id))
 
 
-def preview(conn: sqlite3.Connection, sources: LexiconSources, verbs: VerbData, text: str) -> dict:
+def preview(conn: sqlite3.Connection, sources: LexiconSources, verbs: VerbData, text: str,
+            meaning: str | None = None) -> dict:
     """What a term means, for the study form, before it is saved. Uses the cache; fetches if allowed."""
     parsed = parse_term(text, verbs)
     if parsed.is_english:
         return {"kind": "WORD", "text": "", "translation": None, "words": [], "meaning": parsed.meaning,
                 "english_only": True, "english": parsed.english}
     analysis = analyze(parsed.spanish, verbs)
+    read_as_noun(analysis, meaning or parsed.meaning)
 
     def gloss_for(word: str, depth: int = 0) -> str | None:
         fetch = (lambda: sources.wiktionary(word)) if sources.enabled else None

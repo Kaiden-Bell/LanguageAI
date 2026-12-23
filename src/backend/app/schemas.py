@@ -77,6 +77,31 @@ class StudySessionIn(BaseModel):
         return values
 
 
+class MeaningEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    term_id: int
+    entry_id: int | None = None
+    # "" goes back to the dictionary's.
+    meaning: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+class StudySessionPatch(BaseModel):
+    """Corrections to a saved session. What was learned, when, and its XP stay as they were."""
+    model_config = ConfigDict(extra="forbid")
+
+    # In the order they were written; leaving some off the end removes them.
+    sentences: list[_text(300)] | None = Field(default=None, min_length=1, max_length=3)
+    context_text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
+    meanings: list[MeaningEdit] = Field(default_factory=list, max_length=100)
+
+    @model_validator(mode="after")
+    def _clean(self):
+        for value in [*(self.sentences or []), self.context_text or "", *(m.meaning for m in self.meanings)]:
+            _no_control_chars(value)
+        return self
+
+
 class StudySessionOut(BaseModel):
     id: int
     language_code: str

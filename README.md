@@ -48,8 +48,8 @@ Then turn on **Speaking questions** in Settings and use the microphone check the
 ## Using it
 
 1. **Study** asks what you picked up. Type a Spanish word or phrase and press Enter, then add what it means (optional), a sentence of your own and where you came across it (also optional). Enter moves to the next line, and saves on the last one. Pasting `pan - bread` fills in both the word and its meaning. The activity and minutes start as Speaking, 20 minutes; change them in the box at the end. You can add up to five terms and three sentences. An unfinished entry is kept on your device until you save it, discard it or sign out.
-2. **Words** is your word bank. Search it, open a word to see what the form you met means, its conjugation table, examples and your history with it, and add your own translation. Each term you type in the study form shows a quick lookup as you type.
-3. **History** lists everything you logged. Delete a session logged by mistake: its XP is taken back, and words that only it added leave the word bank. Quiz results stay.
+2. **Notebook** keeps everything you logged. **By day** shows your sentences as you wrote them, and every word you keep is underlined: select one to open it. Golden words are ones you recalled the last time they came up in a review. **Hide translations** covers the meanings so you can test yourself without a quiz. **By word** lists the same words with their meaning and your newest sentence. One search covers both, with or without accents. A word's page starts with your sentences, then shows what the form you met means, its conjugation table, examples and your history with it, and you can add your own translation.
+3. Point at an entry in the Notebook to **Edit** its sentences, meanings or source, or to **Delete** one logged by mistake (on a touch screen, Delete is inside Edit): its XP is taken back, and words that only it added leave the word bank. Quiz results stay.
 4. **Quiz** draws from the whole word bank by default. Choose the last 7, 14 or 30 days under **Study period** to practise words you logged during that time first. Logging a new form of a familiar verb brings it back into that period. Older words fill any gaps.
 
    A mixed quiz asks five questions by default and can include
@@ -166,6 +166,6 @@ Grading quality is measured with `eval/grading/run_grading_eval.py`; see [eval/g
 
 - Free-sentence grading by the model is not perfectly repeatable: in testing, about 1 answer in 74 was paid XP it should not have been. Rank is an activity rank, not a proficiency claim.
 - Grading free sentences is slow on CPU-only hosts (see above). It runs in the background, so you can keep using the app meanwhile.
-- One owner account only. Study sessions can be deleted but not edited.
+- One owner account only. A saved study session keeps its words, date, activity and minutes; its sentences, meanings and source can be edited.
 - Listening questions need a Spanish voice in your browser. A self-hosted voice is planned for 1.1.
 - Speaking is assessed by reading aloud only, so far. Its scoring thresholds are a first guess, to be tuned on real recordings. Spoken free answers are planned (see [ROADMAP.md](docs/ROADMAP.md)).

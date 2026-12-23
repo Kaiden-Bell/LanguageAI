@@ -217,8 +217,23 @@ export type BankSummary = {
   last_seen_at: string | null
   due_at: string | null
   added_manually: boolean
+  /** The learner's newest sentence with it. Only in lists. */
+  sentence?: string | null
   /** With a search: the form inside this entry that matched, when it isn't the headword ("quieres" in querer). */
   matched_form?: string | null
+}
+
+/** A piece of a sentence. Pieces with an entry are words the learner keeps; `lit` ones they got right last time. */
+export type SentencePart = { text: string; entry_id?: number; lit?: boolean }
+
+export type NotebookEntry = {
+  id: number
+  created_at: string
+  activity_type: string
+  duration_minutes: number
+  context_text: string
+  sentences: SentencePart[][]
+  words: { term_id: number; entry_id: number | null; text: string; meaning: string | null; lit: boolean }[]
 }
 
 export type FormSentence = { es: string; en: string | null; source: 'YOURS' | 'TATOEBA' | 'WIKTIONARY' }
@@ -266,7 +281,7 @@ export type BankDetail = BankSummary & {
   auto_translation: string | null
   conjugation: Conjugation | null
   examples: { es: string; en: string; source: string }[]
-  your_sentences: { sentence_text: string; session_id: number; created_at: string }[]
+  your_sentences: { sentence_text: string; session_id: number; created_at: string; context_text: string; parts: { text: string; hit: boolean }[] }[]
   sessions: { id: number; created_at: string; activity_type: string; context_text: string }[]
   words: BankSummary[]
   phrases: BankSummary[]
@@ -473,15 +488,15 @@ export const api = {
     request<BankDetail>('PATCH', `/api/bank/${id}`, body),
   addToBank: (terms: string[]) => request<BankAddResult>('POST', '/api/bank', { terms }),
   removeFromBank: (id: number) => request<void>('DELETE', `/api/bank/${id}`),
-  lookup: (term: string, signal?: AbortSignal) =>
-    request<LookupPreview>('GET', `/api/lookup?term=${encodeURIComponent(term)}`, undefined, signal),
+  lookup: (term: string, meaning: string, signal?: AbortSignal) =>
+    request<LookupPreview>('GET', `/api/lookup?${new URLSearchParams({ term, meaning })}`, undefined, signal),
+  editSession: (id: number, patch: {
+    sentences: string[]
+    context_text: string
+    meanings: { term_id: number; entry_id: number | null; meaning: string }[]
+  }) => request<StudySession>('PATCH', `/api/study-sessions/${id}`, patch),
   deleteSession: (id: number) =>
     request<{ deleted: number; xp_removed: number; entries_removed: number }>('DELETE', `/api/study-sessions/${id}`),
-  listSessions: (offset: number, limit = 20, signal?: AbortSignal) =>
-    request<{ total: number; items: StudySession[] }>(
-      'GET',
-      `/api/study-sessions?limit=${limit}&offset=${offset}`,
-      undefined,
-      signal,
-    ),
+  notebook: ({ q, offset, limit }: { q: string; offset: number; limit: number }, signal?: AbortSignal) =>
+    request<{ total: number; items: NotebookEntry[] }>('GET', `/api/notebook?${new URLSearchParams({ q, offset: `${offset}`, limit: `${limit}` })}`, undefined, signal),
 }

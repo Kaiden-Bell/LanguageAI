@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import type { AssessmentItem, ItemPayload } from './api'
 import { explanation, sizeFor } from './answers'
+import { onDay } from './dates'
 import Embers from './Embers'
 import { OUTCOME_LABEL } from './labels'
 import { PlayIcon, SpeakAnswer, SpeechResultView } from './Speaking'
@@ -47,18 +48,8 @@ export function Landed({ item }: { item: AssessmentItem }) {
   return <span className={`q-landed ${item.outcome?.toLowerCase() ?? 'saved'}`} lang="es">{item.answer ?? item.response_text}</span>
 }
 
-function savedWhen(iso: string): string {
-  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  const at = new Date(iso)
-  const days = Math.round((midnight(new Date()) - midnight(at)) / 86_400_000)
-  if (days <= 0) return 'today'
-  if (days === 1) return 'yesterday'
-  if (days < 7) return `on ${at.toLocaleDateString('en', { weekday: 'long' })}`
-  return `on ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: days > 300 ? 'numeric' : undefined })}`
-}
-
 export function SavedCue({ saved }: { saved: NonNullable<ItemPayload['saved']> }) {
-  return <span className="q-saved">You saved this {savedWhen(saved.at)}{saved.context && `\u00a0· ${saved.context}`}</span>
+  return <span className="q-saved">You saved this {onDay(saved.at)}{saved.context && `\u00a0· ${saved.context}`}</span>
 }
 
 function Choices({ item, answered, busy, onAnswer }: Pick<Props, 'item' | 'answered' | 'busy' | 'onAnswer'>) {

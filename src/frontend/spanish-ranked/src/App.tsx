@@ -6,9 +6,9 @@ import { api, QUIZ_GRADING_EVENT, setCsrfToken, setSignedOutHandler, type Award,
 import Analytics from './Analytics'
 import Assessment from './Assessment'
 import ChangePassword from './ChangePassword'
-import History from './History'
 import Login from './Login'
 import NewSession from './NewSession'
+import Notebook from './Notebook'
 import Scene from './Scene'
 import Boss from './Boss'
 import { clearDraft } from './draft'
@@ -16,16 +16,14 @@ import Settings from './Settings'
 import Toast from './Toast'
 import Today from './Today'
 import Warmup from './Warmup'
-import WordBank from './WordBank'
 
-type View = 'today' | 'analytics' | 'history' | 'new' | 'quiz' | 'words' | 'warmup' | 'boss' | 'settings'
+type View = 'today' | 'analytics' | 'new' | 'quiz' | 'notebook' | 'warmup' | 'boss' | 'settings'
 
 const NAV: { view: View; label: string }[] = [
   { view: 'today', label: 'Today' },
   { view: 'new', label: 'Study' },
   { view: 'quiz', label: 'Quiz' },
-  { view: 'words', label: 'Words' },
-  { view: 'history', label: 'History' },
+  { view: 'notebook', label: 'Notebook' },
 ]
 
 /** Pages without their own nav item, and the item to mark as current while they are open. */
@@ -156,7 +154,7 @@ function App() {
   }
 
   const openWord = (id: number) => {
-    go('words')
+    go('notebook')
     setWordId(id)
   }
 
@@ -222,8 +220,7 @@ function App() {
         }}
       />
     )
-  else if (view === 'words') body = <WordBank key={wordId ?? 'list'} initialId={wordId} onStudy={() => go('new')} />
-  else if (view === 'history') body = <History onStart={() => go('new')} />
+  else if (view === 'notebook') body = <Notebook key={wordId ?? 'list'} initialId={wordId} onStudy={() => go('new')} />
   else if (view === 'analytics')
     body = <Analytics refresh={refresh} onBack={() => go('today')} onBoss={() => go('boss')} />
   else if (view === 'quiz')

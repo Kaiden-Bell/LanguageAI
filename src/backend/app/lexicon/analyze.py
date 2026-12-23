@@ -30,6 +30,25 @@ def normalize(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).casefold().split())
 
 
+def cut(text: str, targets: set[tuple[str, ...]]) -> list[dict]:
+    """The text in pieces, those that are one of the targets (as tokens) marked. Joined, they give it back."""
+    text = unicodedata.normalize("NFC", text)
+    spans = [m.span() for m in _WORD.finditer(text)]
+    words = [text[a:b].casefold() for a, b in spans]
+    sizes = sorted({len(t) for t in targets if t}, reverse=True)
+    out: list[dict] = []
+    at = i = 0
+    while i < len(spans):
+        n = next((n for n in sizes if tuple(words[i:i + n]) in targets), 0)
+        if n:
+            start, end = spans[i][0], spans[i + n - 1][1]
+            out += [{"text": text[at:start], "hit": False}] if start > at else []
+            out.append({"text": text[start:end], "hit": True})
+            at = end
+        i += n or 1
+    return out + ([{"text": text[at:], "hit": False}] if at < len(text) else [])
+
+
 def tokens(text: str) -> list[str]:
     return _WORD.findall(normalize(text))
 
@@ -128,5 +147,25 @@ def analyze(text: str, verbs: VerbData) -> TermAnalysis:
     return TermAnalysis(normalize(text), kind, out)
 
 
+# "la compra": these also stand before a noun, so only the learner's meaning can tell the two apart.
+_ALSO_PRONOUNS = frozenset(("la", "los", "las"))
+_ENGLISH_PRONOUNS = frozenset("i you he she it we they me him her us them".split())
+
+
+def read_as_noun(analysis: TermAnalysis, meaning: str | None) -> None:
+    """"la casa" read alone could be "marries her". A meaning with nobody in it ("house") settles it: a noun."""
+    if not meaning or len(analysis.words) != 2 or analysis.words[0].surface not in _ALSO_PRONOUNS:
+        return
+    word = analysis.words[1]
+    could_be = all(f.tense in ("pres", "imp_aff") and f.person in ("3s", "3p", "tu") for f in word.forms)
+    if word.pos == "VERB" and could_be and not word.clitics and not _ENGLISH_PRONOUNS & set(tokens(meaning)):
+        word.lemma, word.pos, word.forms, word.alternatives = word.surface, None, [], []
+
+
 def strip_accents(text: str) -> str:
     return "".join(ch for ch in unicodedata.normalize("NFD", text) if unicodedata.category(ch) != "Mn")
+
+
+def plain(text: str) -> str:
+    """For searching: "extrano" finds extraño."""
+    return strip_accents(normalize(text))
