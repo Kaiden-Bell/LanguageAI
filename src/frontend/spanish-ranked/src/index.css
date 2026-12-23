@@ -17,6 +17,8 @@
   --accent-hover: #bcc17f;
   --accent-ink: #12150e;
   --track: rgba(236, 230, 214, 0.1);
+  /* Kept for Spanish the learner recalled, so the colour comes to mean "I know this". */
+  --lamp: #f0be68;
   --good: #a9ae6e;
   --bad: #e0a08a;
   --font-display: 'Libre Caslon Text', Georgia, serif;
@@ -105,6 +107,7 @@
   --ink-2: #cdb998;
   --ink-3: #9e8b6d;
   --accent: #e0b354;
+  --lamp: #ffe2ae; /* paler, to stay apart from this theme's gold controls */
   --accent-hover: #ecc46c;
   --accent-ink: #1b1206;
   --bad: #e8907a;
@@ -216,7 +219,11 @@ button {
   justify-content: center;
   gap: 0.5rem;
   min-height: 44px;
-  transition: background-color 0.18s, border-color 0.18s, color 0.18s;
+  transition: background-color 0.18s, border-color 0.18s, color 0.18s, transform 0.12s var(--ease-out);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .btn:hover:not(:disabled) {

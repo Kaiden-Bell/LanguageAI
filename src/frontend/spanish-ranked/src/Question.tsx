@@ -1,143 +1,240 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import type { AssessmentItem } from './api'
-import { SpeakAnswer } from './Speaking'
+import Embers from './Embers'
+import { OUTCOME_LABEL } from './labels'
+import { PlayIcon, SpeakAnswer, SpeechResultView } from './Speaking'
 
-const ACCENTS = ['á', 'é', 'í', 'ó', 'ú', 'ñ', 'ü', '¿', '¡']
+const FORM_ID = 'question-form'
+const ACCENTS = ['á', 'é', 'í', 'ó', 'ú', 'ñ', 'ü']
 
 type Props = {
   item: AssessmentItem
+  /** Answered: the same screen, with the result in place. */
+  answered: boolean
+  /** Right answers in a row, this one included. */
+  run: number
+  last: boolean
   busy: boolean
+  error: string | null
   speak: (text: string, slow?: boolean) => void
   onAnswer: (text: string) => void
-  /** Speaking questions: a recording to score, or skipped (no microphone right now). */
-  onRecord?: (audio: Blob) => void
-  onSkip?: () => void
+  onRecord: (audio: Blob) => void
+  onSkip: () => void
+  onNext: () => void
 }
 
-function Listen({ text, speak }: { text: string; speak: Props['speak'] }) {
+/** Short Spanish reads like a poster; long sentences still have to fit a phone. */
+function sizeFor(text: string): string {
+  const words = text.trim().split(/\s+/).length
+  if (words <= 4 && text.length <= 28) return 'lg'
+  return words <= 8 ? 'md' : 'sm'
+}
+
+/** The server's feedback without the part the screen already shows. */
+function explanation(item: AssessmentItem): string {
+  const text = item.feedback ?? ''
+  for (const lead of [`The answer is “${item.answer}”.`, 'Correct.']) {
+    if (text.startsWith(lead)) return text.slice(lead.length).trim()
+  }
+  return text
+}
+
+function Listen({ text, speak, autoplay }: { text: string; speak: Props['speak']; autoplay: boolean }) {
   useEffect(() => {
-    speak(text)
+    if (autoplay) speak(text)
     // Play once when the question appears; the buttons replay it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text])
   return (
     <div className="q-listen">
-      <button type="button" className="btn" onClick={() => speak(text)}>▶ Play</button>
+      <button type="button" className="btn" onClick={() => speak(text)}><PlayIcon /> Play</button>
       <button type="button" className="btn ghost" onClick={() => speak(text, true)}>Slowly</button>
     </div>
   )
 }
 
-function TextAnswer({ item, busy, onAnswer }: Pick<Props, 'item' | 'busy' | 'onAnswer'>) {
-  const [value, setValue] = useState('')
-  const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
+function Landed({ item }: { item: AssessmentItem }) {
+  return <span className={`q-landed ${item.outcome?.toLowerCase() ?? 'saved'}`} lang="es">{item.answer ?? item.response_text}</span>
+}
+
+function Choices({ item, answered, busy, onAnswer }: Pick<Props, 'item' | 'answered' | 'busy' | 'onAnswer'>) {
+  const options = item.payload.options ?? []
+  const locked = answered || busy
+
+  useEffect(() => {
+    if (locked) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+      const option = options[Number(e.key) - 1]
+      if (option) onAnswer(option)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  return (
+    <div className="q-options" role="group" aria-label="Choices">
+      {options.map((o, i) => {
+        const right = answered && o === item.answer
+        const wrong = answered && !right && o === item.response_text
+        return (
+          <button key={o} type="button" className={`q-option${right ? ' right' : wrong ? ' wrong' : ''}`} disabled={locked}
+            onClick={() => onAnswer(o)}>
+            <span className="q-key num" aria-hidden="true">{i + 1}</span>
+            <span lang={item.payload.options_lang}
+              className={right && item.outcome === 'HIT' && item.payload.options_lang === 'es' ? 'q-landed hit' : undefined}>{o}</span>
+            {right && <span className="sr">(correct answer)</span>}
+            {wrong && <span className="sr">(your answer)</span>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export default function Question({ item, answered, run, last, busy, error, speak, onAnswer, onRecord, onSkip, onNext }: Props) {
   const p = item.payload
+  const tiles = p.tiles ?? []
+  const [value, setValue] = useState('')
+  const [picked, setPicked] = useState<number[]>([])
+  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
+  const next = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => ref.current?.focus(), [])
+  useEffect(() => {
+    if (answered) next.current?.focus()
+    else field.current?.focus()
+  }, [answered])
 
-  function insert(ch: string) {
-    const el = ref.current
-    if (!el) return setValue((v) => v + ch)
-    const start = el.selectionStart ?? value.length
-    const end = el.selectionEnd ?? value.length
-    const next = value.slice(0, start) + ch + value.slice(end)
-    setValue(next)
-    requestAnimationFrame(() => {
-      el.focus()
-      el.setSelectionRange(start + ch.length, start + ch.length)
-    })
-  }
+  const typed = p.input === 'text'
+  const ordering = p.input === 'order'
+  const ready = typed ? !!value.trim() : picked.length === tiles.length
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (value.trim()) onAnswer(value.trim())
+    if (busy || answered || !ready) return
+    onAnswer(typed ? value.trim() : picked.map((i) => tiles[i]).join(' '))
   }
 
-  const field = p.long ? (
-    <textarea ref={ref} rows={2} maxLength={300} lang="es" value={value} disabled={busy}
-      aria-label="Your sentence" onChange={(e) => setValue(e.target.value)} />
-  ) : (
-    <input ref={ref} maxLength={300} lang="es" value={value} disabled={busy} autoComplete="off"
-      autoCapitalize="off" spellCheck={false} aria-label="Your answer" onChange={(e) => setValue(e.target.value)} />
-  )
+  function insert(ch: string) {
+    const el = field.current
+    if (!el) return
+    const start = el.selectionStart ?? value.length
+    setValue(value.slice(0, start) + ch + value.slice(el.selectionEnd ?? start))
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(start + 1, start + 1)
+    })
+  }
 
-  return (
-    <form onSubmit={submit} className="q-form">
-      {p.cloze ? (
-        <p className="q-cloze" lang="es">
-          <span>{p.cloze.before}</span>
-          {field}
-          <span>{p.cloze.after}</span>
-        </p>
-      ) : (
-        field
-      )}
-      <div className="accent-bar" role="group" aria-label="Insert a special character">
-        {ACCENTS.map((ch) => (
-          <button type="button" key={ch} onClick={() => insert(ch)} disabled={busy} aria-label={`Insert ${ch}`}>{ch}</button>
-        ))}
-      </div>
-      <div className="actions">
-        <button className="btn primary" type="submit" disabled={busy || !value.trim()}>{busy ? 'Checking…' : 'Check'}</button>
-      </div>
-    </form>
-  )
-}
+  const inputProps = {
+    ref: field, lang: 'es', value, maxLength: 300, disabled: busy, autoComplete: 'off', autoCapitalize: 'off', spellCheck: false,
+    onChange: (e: { target: { value: string } }) => setValue(e.target.value),
+  }
 
-function OrderAnswer({ item, busy, onAnswer }: Pick<Props, 'item' | 'busy' | 'onAnswer'>) {
-  const tiles = item.payload.tiles ?? []
-  const [picked, setPicked] = useState<number[]>([])
-  const left = tiles.map((t, i) => ({ t, i })).filter(({ i }) => !picked.includes(i))
-  return (
-    <div className="q-form">
-      <p className="tiles answer-row" lang="es" aria-label="Your sentence" aria-live="polite">
-        {picked.length === 0 && <span className="cap">Tap the words in order.</span>}
-        {picked.map((i, k) => (
-          <button type="button" key={`${i}-${k}`} className="tile" disabled={busy}
-            onClick={() => setPicked(picked.filter((x) => x !== i))} aria-label={`Remove ${tiles[i]}`}>{tiles[i]}</button>
+  let sentence: ReactNode = null
+  let sizing = item.prompt
+  if (p.cloze) {
+    sizing = `${p.cloze.before} ____ ${p.cloze.after}`
+    sentence = (
+      <p className="q-sentence" lang="es">
+        {p.cloze.before}
+        {answered
+          ? <Landed item={item} />
+          : <input {...inputProps} className="q-gap" aria-label="The missing word" style={{ '--ch': Math.max(5, value.length + 1) } as CSSProperties} />}
+        {p.cloze.after}
+      </p>
+    )
+  } else if (p.spanish) {
+    sizing = p.spanish
+    sentence = <p className="q-sentence" lang="es"><span className={answered && item.outcome === 'HIT' ? 'q-landed hit' : undefined}>{p.spanish}</span></p>
+  } else if (ordering) {
+    sizing = tiles.join(' ')
+    sentence = answered ? (
+      <p className="q-sentence q-line"><Landed item={item} /></p>
+    ) : (
+      <p className="q-sentence q-line" lang="es" aria-label="Your sentence" aria-live="polite">
+        {picked.length === 0 && <span className="q-placeholder" lang="en">Tap the words in order</span>}
+        {picked.map((i) => (
+          <button type="button" key={i} className="q-placed" disabled={busy} aria-label={`Remove ${tiles[i]}`}
+            onClick={() => setPicked(picked.filter((x) => x !== i))}>{tiles[i]}</button>
         ))}
       </p>
-      <p className="tiles" lang="es">
-        {left.map(({ t, i }) => (
-          <button type="button" key={i} className="tile" disabled={busy} onClick={() => setPicked([...picked, i])}>{t}</button>
-        ))}
-      </p>
-      <div className="actions">
-        <button className="btn primary" disabled={busy || left.length > 0} onClick={() => onAnswer(picked.map((i) => tiles[i]).join(' '))}>
-          {busy ? 'Checking…' : 'Check'}
-        </button>
-        {picked.length > 0 && <button className="btn ghost" type="button" onClick={() => setPicked([])} disabled={busy}>Start over</button>}
-      </div>
-    </div>
-  )
-}
+    )
+  } else if (p.input === 'audio') {
+    sizing = p.text ?? ''
+  }
 
-export default function Question({ item, busy, speak, onAnswer, onRecord, onSkip }: Props) {
-  const p = item.payload
+  // Without a Spanish line of its own, the question is the biggest thing on the screen.
+  const promptLeads = !sentence && p.input !== 'audio' && !p.tts
+  const showMistake = answered && (typed || ordering) && !!item.outcome && item.outcome !== 'HIT'
+
   return (
-    <div className="q-body">
-      <p className="q-prompt">{item.prompt}</p>
-      {p.spanish && <p className="q-spanish" lang="es">{p.spanish}</p>}
-      {/* Speaking questions don't play on their own: hearing it first would make reading it aloud an echo. */}
-      {p.tts && p.input !== 'audio' && <Listen text={p.tts} speak={speak} />}
-      {(p.hint || (p.translation && p.input !== 'choice')) && (
-        <p className="q-hints">
-          {p.hint && <span>Hint: <span lang={p.cloze && /^[a-zñáéíóú]+$/i.test(p.hint) ? 'es' : undefined}>{p.hint}</span></span>}
-          {p.translation && <span>Meaning: “{p.translation}”</span>}
-        </p>
-      )}
-      {p.input === 'choice' && (
-        <div className="q-options" role="group" aria-label="Choices">
-          {(p.options ?? []).map((o) => (
-            <button key={o} className="q-option" disabled={busy} lang={p.options_lang} onClick={() => onAnswer(o)}>{o}</button>
-          ))}
+    <>
+      {answered && item.outcome === 'HIT' && <Embers target=".q-landed, .speech-words" run={run} />}
+      <form id={FORM_ID} className={`q-body size-${sizeFor(sizing)}`} onSubmit={submit}>
+        <h2 className={promptLeads ? 'q-ask lead' : 'q-ask'}>{item.prompt}</h2>
+        {p.tts && p.input !== 'audio' && <Listen text={p.tts} speak={speak} autoplay={!answered} />}
+        {sentence}
+        {(p.hint || (p.translation && p.input !== 'choice')) && (
+          <p className="q-hints">
+            {p.translation && <span>“{p.translation}”</span>}
+            {p.hint && p.hint !== p.translation && (
+              <span lang={p.cloze && /^[a-zñáéíóúü]+$/i.test(p.hint) ? 'es' : undefined}>{p.hint}</span>
+            )}
+          </p>
+        )}
+
+        {p.input === 'choice' && <Choices item={item} answered={answered} busy={busy} onAnswer={onAnswer} />}
+
+        {typed && !p.cloze && (answered
+          ? <p className={`q-write${p.long ? ' long' : ''}`}><Landed item={item} /></p>
+          : p.long
+            ? <textarea {...inputProps} className="q-write long" rows={2} aria-label="Your sentence" />
+            : <input {...inputProps} className="q-write" aria-label="Your answer" />)}
+
+        {(typed || ordering) && (
+          <div className="q-tools">
+            {showMistake && <p className="q-mistake">You wrote <s lang="es">{item.response_text}</s></p>}
+            {!answered && typed && (
+              <div className="accent-bar" role="group" aria-label="Insert a special character">
+                {[...ACCENTS, ...(p.long ? ['¿', '¡'] : [])].map((ch) => (
+                  <button type="button" key={ch} onClick={() => insert(ch)} disabled={busy} aria-label={`Insert ${ch}`}>{ch}</button>
+                ))}
+              </div>
+            )}
+            {!answered && ordering && (
+              <div className="tiles" lang="es">
+                {tiles.map((t, i) => (
+                  <button type="button" key={i} className={`tile${picked.includes(i) ? ' used' : ''}`}
+                    disabled={busy || picked.includes(i)} onClick={() => setPicked([...picked, i])}>{t}</button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {p.input === 'audio' && (answered
+          ? <SpeechResultView item={item} speak={speak} />
+          : <SpeakAnswer item={item} busy={busy} speak={speak} onRecord={onRecord} onSkip={onSkip} />)}
+      </form>
+
+      <footer className="q-foot">
+        <div className="q-verdict" role="status">
+          {answered && (
+            <>
+              <strong className={item.outcome?.toLowerCase() ?? 'saved'}>{item.outcome ? OUTCOME_LABEL[item.outcome] : 'Saved'}</strong>
+              {item.outcome && item.outcome !== 'HIT' && <span className="sr">The answer is {item.answer}.</span>}
+              <span>{item.outcome ? explanation(item) : 'Your sentence is graded when you finish.'}</span>
+            </>
+          )}
         </div>
-      )}
-      {p.input === 'text' && <TextAnswer key={item.id} item={item} busy={busy} onAnswer={onAnswer} />}
-      {p.input === 'order' && <OrderAnswer key={item.id} item={item} busy={busy} onAnswer={onAnswer} />}
-      {p.input === 'audio' && onRecord && onSkip && (
-        <SpeakAnswer key={item.id} item={item} busy={busy} speak={speak} onRecord={onRecord} onSkip={onSkip} />
-      )}
-    </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        {answered ? (
+          <button key="next" ref={next} type="button" className="btn primary" onClick={onNext}>{last ? 'See results' : 'Next'}</button>
+        ) : (typed || ordering) && (
+          <button key="check" type="submit" form={FORM_ID} className="btn primary" disabled={busy || !ready}>{busy ? 'Checking…' : 'Check'}</button>
+        )}
+      </footer>
+    </>
   )
 }

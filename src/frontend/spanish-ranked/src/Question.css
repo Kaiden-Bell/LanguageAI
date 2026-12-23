@@ -1,0 +1,562 @@
+/* ---------- question screen ---------- */
+
+/* The shell steps aside while a question is open. display: none also takes the nav out of the tab order. */
+.shell:has(.q-stage) {
+  display: block;
+  background: none;
+}
+
+.shell:has(.q-stage) .rail,
+.shell:has(.q-stage) .scene-cap {
+  display: none;
+}
+
+.stage:has(.q-stage) .view {
+  max-width: none;
+  padding: 0;
+}
+
+.stage:has(.q-stage) .scene {
+  position: fixed;
+  inset: 0;
+  height: auto;
+  transition: none;
+}
+
+/* The scrim that never lifts keeps text readable over the brightest sky. */
+.stage:has(.q-stage) .scene::before {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg) 67%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 67%, transparent) 62%,
+    color-mix(in srgb, var(--bg) 90%, transparent) 88%
+  );
+}
+
+/* The one that does: each answer brings the place a step out of the dark. */
+.stage:has(.q-stage) .scene::after {
+  inset: 0;
+  height: auto;
+  background: var(--bg);
+  opacity: calc(0.88 * (1 - var(--lit, 0)));
+  transition: opacity 1.2s var(--ease-out);
+}
+
+.q-stage {
+  /* Secondary text sits on a photo here, so it needs more contrast than on a flat surface. */
+  --ink-2: color-mix(in srgb, var(--ink) 94%, var(--bg));
+  --ink-3: var(--ink-2);
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+
+.q-top,
+.q-body,
+.q-foot {
+  width: 100%;
+  max-width: 56rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 4vw, 2rem);
+}
+
+.q-top {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 1.25rem;
+}
+
+.q-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -12px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transition: background-color 0.18s, transform 0.12s var(--ease-out);
+}
+
+.q-close:hover {
+  background: var(--hover);
+}
+
+.q-steps {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.q-step {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
+  transition: background-color 0.4s var(--ease-out);
+}
+
+.q-step.now {
+  background: var(--ink);
+}
+
+.q-step.hit {
+  background: var(--lamp);
+}
+
+.q-step.partial,
+.q-step.saved {
+  background: color-mix(in srgb, var(--lamp) 55%, var(--bg));
+}
+
+.q-step.miss {
+  background: var(--bad);
+}
+
+.q-step.fresh.hit {
+  animation: step-hit 0.6s var(--ease-out);
+}
+
+@keyframes step-hit {
+  30% {
+    transform: scaleY(3);
+    background: #fffaf0;
+  }
+}
+
+.q-count {
+  font-size: 0.9rem;
+}
+
+.q-leave {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.q-leave p {
+  margin-right: auto;
+}
+
+.q-body,
+.q-foot,
+.q-top {
+  position: relative;
+}
+
+.q-body {
+  align-self: center;
+  padding-block: 1rem 2rem;
+}
+
+.q-ask {
+  font: 400 1.05rem/1.5 var(--font-ui);
+  color: var(--ink-2);
+  margin-bottom: 1rem;
+}
+
+.q-ask.lead {
+  font: 400 clamp(1.7rem, 4.4vw, 2.75rem)/1.25 var(--font-display);
+  color: var(--ink);
+  margin-bottom: 1.75rem;
+}
+
+.q-sentence {
+  --q-size: clamp(1.7rem, 5vw, 2.5rem);
+  font: 400 var(--q-size)/1.3 var(--font-display);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  margin-bottom: 1.25rem;
+}
+
+.size-md .q-sentence {
+  --q-size: clamp(2.1rem, 6.4vw, 3.5rem);
+}
+
+.size-lg .q-sentence {
+  --q-size: clamp(2.6rem, 9vw, 4.5rem);
+}
+
+.q-line {
+  min-height: 1.3em;
+}
+
+input.q-gap,
+.q-write {
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--ink);
+  caret-color: var(--lamp);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid var(--ink-2);
+  border-radius: 0;
+  min-height: 0;
+  height: auto;
+}
+
+/* Underline only: a focus box around a word inside a sentence breaks the sentence apart. */
+input.q-gap:focus,
+.q-write:focus {
+  outline: none;
+  border-bottom-color: var(--lamp);
+}
+
+input.q-gap {
+  display: inline-block;
+  width: calc(var(--ch) * 0.56em);
+  max-width: 100%;
+  padding: 0;
+  text-align: center;
+  vertical-align: baseline;
+  line-height: 1.15;
+}
+
+.q-write {
+  font: 400 clamp(1.7rem, 5vw, 2.5rem)/1.3 var(--font-display);
+  display: block;
+  width: 100%;
+  padding: 0 0 0.35rem;
+  margin-bottom: 1.25rem;
+  resize: none;
+}
+
+p.q-write {
+  border-bottom-color: transparent;
+}
+
+.q-write.long {
+  min-height: calc(2.6em + 0.35rem + 2px);
+}
+
+.q-landed {
+  color: var(--lamp);
+  animation: land 0.45s var(--ease-out);
+}
+
+/* Light runs along the word, line by line. The background is only seen while the text is transparent. */
+.q-landed.hit {
+  background: linear-gradient(90deg, var(--lamp) 0 44%, #fffaf0 50%, var(--ink) 56%) 0 0 / 230% 100% no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation:
+    ignite 0.45s linear,
+    flare 1.1s var(--ease-out);
+}
+
+@keyframes ignite {
+  from {
+    color: transparent;
+    background-position: 100% 0;
+  }
+
+  99% {
+    color: transparent;
+    background-position: 0 0;
+  }
+}
+
+@keyframes flare {
+  from {
+    filter: drop-shadow(0 0 0 transparent);
+  }
+
+  35% {
+    filter: drop-shadow(0 2px 14px color-mix(in srgb, var(--lamp) 75%, transparent));
+  }
+
+  to {
+    filter: drop-shadow(0 2px 14px transparent);
+  }
+}
+
+.q-embers {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Not recalled, so not lit: the lamp colour only marks where it belongs. */
+.q-landed.miss,
+.q-landed.partial,
+.q-landed.saved {
+  color: var(--ink);
+}
+
+.q-landed.miss,
+.q-landed.partial {
+  text-decoration: underline dashed var(--lamp) 2px;
+  text-underline-offset: 0.2em;
+}
+
+@keyframes land {
+  from {
+    opacity: 0.2;
+    filter: blur(6px);
+  }
+}
+
+.q-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  color: var(--ink-2);
+  margin-bottom: 1rem;
+}
+
+.q-hints [lang='es'] {
+  font-family: var(--font-display);
+  font-style: italic;
+}
+
+/* Holds its height when the keys give way to the correction, so the sentence above never moves. */
+.q-tools {
+  min-height: 3.25rem;
+}
+
+.q-mistake {
+  color: var(--ink-2);
+}
+
+.q-mistake s {
+  text-decoration-color: var(--bad);
+  text-decoration-thickness: 2px;
+  overflow-wrap: anywhere;
+}
+
+.q-placeholder {
+  font: 400 1.05rem/1.5 var(--font-ui);
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+.q-placed {
+  font: inherit;
+  letter-spacing: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin-right: 0.28em;
+  cursor: pointer;
+}
+
+.q-placed:hover:not(:disabled) {
+  color: var(--ink-2);
+}
+
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tile {
+  font: 1.15rem var(--font-display);
+  padding: 0.5rem 0.95rem;
+  min-height: 44px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 0.18s, transform 0.12s var(--ease-out);
+}
+
+.tile:hover:not(:disabled) {
+  border-color: var(--ink-2);
+}
+
+.tile.used {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.q-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 1.75rem;
+}
+
+.q-option {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  font: 1.05rem/1.35 var(--font-ui);
+  text-align: left;
+  padding: 0.9rem 1.1rem;
+  min-height: 60px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition: background-color 0.18s, border-color 0.18s, opacity 0.3s, transform 0.12s var(--ease-out);
+}
+
+.q-option:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 8%, var(--surface));
+  border-color: var(--ink-2);
+}
+
+.q-option [lang='es'] {
+  font: 1.3rem/1.3 var(--font-display);
+}
+
+.q-option:disabled {
+  color: color-mix(in srgb, var(--ink) 70%, var(--bg));
+  cursor: default;
+}
+
+.q-option.right {
+  border-color: var(--lamp);
+  color: var(--lamp);
+}
+
+.q-option.wrong {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.q-option.wrong > .q-key + span {
+  text-decoration: line-through;
+}
+
+.q-key {
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+
+.accent-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.accent-bar button {
+  font: 1rem var(--font-ui);
+  min-width: 44px;
+  min-height: 44px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 0.18s, transform 0.12s var(--ease-out);
+}
+
+.accent-bar button:hover:not(:disabled) {
+  border-color: var(--ink-2);
+}
+
+.speak .q-spanish {
+  font: 400 clamp(1.9rem, 5.4vw, 3rem)/1.3 var(--font-display);
+}
+
+.q-stage .sw.weak {
+  color: var(--ink);
+}
+
+.speak .hint {
+  color: var(--ink-2);
+  margin-top: 1rem;
+  max-width: 60ch;
+}
+
+/* Phone keyboards already have the accents and no number keys. */
+@media (hover: none), (pointer: coarse) {
+  .accent-bar,
+  .q-key {
+    display: none;
+  }
+}
+
+.q-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem 2rem;
+  min-height: 9.5rem;
+  padding-block: 1rem 2rem;
+}
+
+.q-foot .btn {
+  min-width: 9.5rem;
+  min-height: 52px;
+  grid-column: 2;
+}
+
+.q-foot .error {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+}
+
+.q-verdict {
+  grid-column: 1;
+  grid-row: 1;
+  display: grid;
+  gap: 0.15rem;
+  color: var(--ink-2);
+  max-width: 60ch;
+}
+
+.q-verdict strong {
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.q-verdict .hit {
+  color: var(--lamp);
+}
+
+.q-verdict .miss {
+  color: var(--bad);
+}
+
+.q-verdict .hit {
+  animation: rise 0.4s var(--ease-out);
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(0.5rem);
+  }
+}
+
+@media (max-width: 640px) {
+  .q-top {
+    padding-block: 0.75rem;
+  }
+
+  /* From the top, so an on-screen keyboard doesn't cover the sentence. */
+  .q-body {
+    align-self: start;
+    padding-top: 2rem;
+  }
+
+  .q-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+
+  .q-foot {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: end;
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
+
+  .q-foot .btn {
+    grid-column: 1;
+    width: 100%;
+  }
+}

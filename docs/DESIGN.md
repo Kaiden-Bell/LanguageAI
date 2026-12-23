@@ -18,6 +18,7 @@ Dark only (`color-scheme: dark`). There is no light theme.
 | `--accent` / `--accent-hover` / `--accent-ink` | `#a9ae6e` / `#bcc17f` / `#12150e` | Olive: primary buttons, bar fills, focus ring |
 | `--nav-active` | `#5a6038` | Current nav item |
 | `--line` / `--line-strong` | bone at 12% / 28% | Hairlines and control borders |
+| `--lamp` | `#f0be68` (Sevilla: `#ffe2ae`) | Spanish the learner recalled, on the question screen. Never for controls |
 | `--good` / `--bad` | `#a9ae6e` / `#e0a08a` | Status |
 | `--radius` / `--radius-card` | `6px` / `10px` | Controls / cards |
 | `--rail` | `15.5rem` | Rail width |
@@ -67,13 +68,14 @@ Dark only (`color-scheme: dark`). There is no light theme.
 - `.bar > .fill` is driven by `--w` (0–1) and animates with scaleX only. `.empty-track` is a dashed line for a skill that hasn't been measured.
 - Quiz (`Assessment.tsx` → `QuizRunner`; also used by the warm-up and boss battles):
   - **The start screen** has a "Practise" select (Mixed, Vocabulary, Grammar, Reading, Listening, Writing, Sentence practice).
-  - **Answering** shows one `.q-card` per screen, headed by `.q-progress` (count and skill, or the boss stage) and `.q-steps` segments.
-  - **Inputs** (`Question.tsx`):
-    - `.q-option` buttons for choices; clicking one answers it
-    - a text field with an `.accent-bar` (á é í ó ú ñ ü ¿ ¡); gaps render inline in `.q-cloze`
-    - `.tile` buttons for word order
-    - ▶ Play and Slowly buttons for listening
-  - **After each answer** a `.q-result` card shows the outcome pill, your answer and the explanation, with focus on Next.
+  - **The question screen** (`.q-stage`, `Question.tsx`, `Question.css`) takes over the window: the rail is hidden and the day's scene fills the background.
+    - **One layout before and after the answer.** The sentence, the options and the action button never move. The verdict and explanation appear in `.q-foot`, beside the button.
+    - **The Spanish leads.** `.q-sentence` is sized by length (`size-lg`, `size-md`, `size-sm`). Without a Spanish line, the prompt leads instead (`.q-ask.lead`).
+    - **The answer lands in the sentence** (`.q-landed`): in `--lamp` when recalled, in ink with a dashed `--lamp` underline when missed. The learner's mistake is small and struck through.
+    - **A right answer is the reward.** Light sweeps through the Spanish, a glow swells behind it and embers rise off it (`Embers.tsx`), more of them for each right answer in a row. It never delays Next. Misses stay still, and reduced motion keeps only the colour.
+    - **The scene lights up** a step with every answer, right or wrong, through `--lit` (0–1) on `<html>`. A fixed scrim keeps text readable at full light.
+    - **Inputs:** `.q-option` buttons (also keys 1–4), a `.q-gap` inside the sentence, a `.q-write` line, `.tile` buttons for word order, and Play and Slowly for listening. The `.accent-bar` and the key numbers are hidden on touch screens.
+    - **Leaving** part-way asks first, because only a boss battle can be resumed.
   - **Results** use `.quiz-item` cards with a skill caption, the outcome pill, the question context and a link to the word.
   - **Outcome pills:** `hit` is solid olive, `partial` is outlined, `miss` uses `--bad`. They are always worded ("Correct", "Partly right", "Missed"), never shown by colour alone.
 - Dashboard additions:
@@ -104,4 +106,4 @@ Dark only (`color-scheme: dark`). There is no light theme.
 - Ship no placeholders. Features that aren't built (such as challenges) get no nav item or button. "Quick Assessment" is the secondary dashboard CTA now that quizzes exist.
 - Skills read "Not yet assessed" until there is real assessment data. Never show an invented CEFR level.
 - Rank is an activity rank, not a proficiency claim.
-- Keep the focus ring visible (2px accent). `prefers-reduced-motion` turns off all transitions and animations.
+- Keep the focus ring visible (2px accent). The question screen's text fields show focus with a `--lamp` underline and caret instead. `prefers-reduced-motion` turns off all transitions and animations.

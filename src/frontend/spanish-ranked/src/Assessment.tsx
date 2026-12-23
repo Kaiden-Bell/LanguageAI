@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, ApiError, type Assessment as AssessmentData, type AssessmentSummary, type Outcome, type QuizFocus, type QuizPeriodDays } from './api'
 import { OUTCOME_LABEL, SKILL_LABEL } from './labels'
 import ProgressRecap from './ProgressRecap'
@@ -52,15 +52,25 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState<number | null>(null) // item whose feedback is showing
-  const nextRef = useRef<HTMLButtonElement>(null)
+  const [leaving, setLeaving] = useState(false)
 
   const total = quiz.items.length
   const pendingIndex = quiz.items.findIndex((i) => i.response_text === null)
   const shown = reviewing !== null ? quiz.items.find((i) => i.id === reviewing) : null
 
+  const current = shown ?? (quiz.status === 'GENERATED' ? quiz.items[pendingIndex] : undefined)
+
+  // The scene sits outside this component, so how lit it is travels as a CSS variable on the root.
+  const asking = !!current
+  const lit = quiz.items.filter((i) => i.response_text !== null).length / total
   useEffect(() => {
-    if (shown) nextRef.current?.focus()
-  }, [shown])
+    if (!asking) return
+    const root = document.documentElement
+    root.style.setProperty('--lit', String(lit))
+    return () => {
+      root.style.removeProperty('--lit')
+    }
+  }, [asking, lit])
 
   // Graded in the background: check back while this screen is open. The app shell also announces it.
   const grading = quiz.status === 'SUBMITTED' && quiz.grading
@@ -109,61 +119,43 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
 
   const errorBox = error && <p className="error" role="alert">{error}</p>
 
-  // ---------- feedback for the question just answered ----------
-  if (shown) {
-    const last = pendingIndex === -1
+  // ---------- one question, before and after its answer ----------
+  if (current) {
+    const position = quiz.items.indexOf(current)
+    const run = position - quiz.items.slice(0, position + 1).findLastIndex((i) => i.outcome !== 'HIT')
+    // Only a boss battle can be picked up again.
+    const losesPlace = quiz.kind !== 'BOSS' && lit > 0 && lit < 1
     return (
-      <>
-        <header className="page-head">
-          <p className="q-progress num">Question {quiz.items.indexOf(shown) + 1} of {total}</p>
-        </header>
-        <section className={`card q-card q-result ${shown.outcome?.toLowerCase() ?? 'saved'}`} aria-live="polite">
-          <p className="q-prompt">{shown.prompt}</p>
-          {shown.outcome ? <OutcomePill outcome={shown.outcome} /> : <span className="outcome partial">Saved</span>}
-          {shown.payload.input === 'audio' ? (
-            <SpeechResultView item={shown} speak={speak} />
+      <div className="q-stage">
+        <header className="q-top">
+          <h1 className="sr">{title}: question {position + 1} of {total}</h1>
+          {leaving ? (
+            <div className="q-leave" role="group" aria-label="Leave this quiz?">
+              <p>Leave now and you’ll start a new set next time.</p>
+              <button className="btn" onClick={onDone}>Leave</button>
+              <button className="btn primary" autoFocus onClick={() => setLeaving(false)}>Keep going</button>
+            </div>
           ) : (
-            <p className="q-your">You answered: <span lang="es">{shown.response_text}</span></p>
+            <>
+              <button className="q-close" aria-label={`Leave ${title.toLowerCase()}`} onClick={() => (losesPlace ? setLeaving(true) : onDone())}>
+                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M4 4l12 12M16 4L4 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+                </svg>
+              </button>
+              <div className="q-steps" aria-hidden="true">
+                {quiz.items.map((i, k) => (
+                  <span key={i.id} className={`q-step ${shown?.id === i.id ? 'fresh ' : ''}${i.outcome?.toLowerCase() ?? (i.response_text !== null ? 'saved' : k === position ? 'now' : '')}`} />
+                ))}
+              </div>
+              <span className="q-count num" aria-hidden="true">
+                {current.stage && `${current.stage.charAt(0)}${current.stage.slice(1).toLowerCase()} · `}{position + 1} of {total}
+              </span>
+            </>
           )}
-          {shown.feedback !== 'Correct.' && (
-            <p className="quiz-feedback">{shown.feedback ?? 'Your sentence is graded when you finish the quiz.'}</p>
-          )}
-          <div className="actions">
-            <button ref={nextRef} className="btn primary" onClick={() => setReviewing(null)}>
-              {last ? 'See results' : 'Next question'}
-            </button>
-            {shown.entry_id && onOpenWord && shown.outcome && shown.outcome !== 'HIT' && (
-              <button className="btn ghost" onClick={() => onOpenWord(shown.entry_id!)}>Open the word</button>
-            )}
-          </div>
-        </section>
-      </>
-    )
-  }
-
-  // ---------- answering ----------
-  if (quiz.status === 'GENERATED' && pendingIndex >= 0) {
-    const item = quiz.items[pendingIndex]
-    return (
-      <>
-        <header className="page-head">
-          <p className="q-progress num">
-            {title} · Question {pendingIndex + 1} of {total}
-            <span className="q-skill">
-              {item.stage ? `${item.stage.charAt(0) + item.stage.slice(1).toLowerCase()} stage` : SKILL_LABEL[item.skill] ?? item.skill}
-            </span>
-          </p>
-          <div className="q-steps" aria-hidden="true">
-            {quiz.items.map((i, k) => (
-              <span key={i.id} className={`q-step ${i.outcome?.toLowerCase() ?? (i.response_text !== null ? 'saved' : k === pendingIndex ? 'now' : '')}`} />
-            ))}
-          </div>
         </header>
-        <section className="card q-card">
-          <Question key={item.id} item={item} busy={busy} speak={speak} onAnswer={answer} onRecord={record} onSkip={skip} />
-          {errorBox}
-        </section>
-      </>
+        <Question key={current.id} item={current} answered={!!shown} run={run} last={pendingIndex === -1} busy={busy} error={error}
+          speak={speak} onAnswer={answer} onRecord={record} onSkip={skip} onNext={() => setReviewing(null)} />
+      </div>
     )
   }
 

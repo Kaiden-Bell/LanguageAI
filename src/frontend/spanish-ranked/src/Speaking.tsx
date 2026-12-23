@@ -7,6 +7,12 @@ function band(prob: number): 'good' | 'close' | 'weak' {
   return prob >= 0.8 ? 'good' : prob >= 0.5 ? 'close' : 'weak'
 }
 
+export function PlayIcon() {
+  return (
+    <svg className="play-icon" width="11" height="13" viewBox="0 0 12 14" aria-hidden="true"><path d="M1 1.2v11.6L11 7z" fill="currentColor" /></svg>
+  )
+}
+
 const BAND_LABEL = { good: 'clear', close: 'close', weak: 'try again' }
 
 function clock(seconds: number) {
@@ -34,7 +40,7 @@ export function SpeakAnswer({ item, busy, speak, onRecord, onSkip }: AnswerProps
       <p className="q-spanish" lang="es">{p.text}</p>
       {p.tts && (
         <div className="q-listen">
-          <button type="button" className="btn ghost" onClick={() => speak(p.tts!)} disabled={recording || busy}>▶ Hear it</button>
+          <button type="button" className="btn ghost" onClick={() => speak(p.tts!)} disabled={recording || busy}><PlayIcon /> Hear it</button>
           <button type="button" className="btn ghost" onClick={() => speak(p.tts!, true)} disabled={recording || busy}>Slowly</button>
         </div>
       )}
@@ -134,7 +140,7 @@ export function SpeechResultView({ item, speak }: { item: AssessmentItem; speak?
       <p className="q-your">We heard: <span lang="es">“{s.transcript}”</span></p>
       {timing && <p className="meta num">{timing}</p>}
       {speak && item.payload.tts && (
-        <button type="button" className="linkish small" onClick={() => speak(item.payload.tts!)}>▶ Hear it read</button>
+        <button type="button" className="linkish small" onClick={() => speak(item.payload.tts!)}><PlayIcon /> Hear it read</button>
       )}
     </div>
   )
