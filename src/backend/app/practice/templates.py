@@ -41,21 +41,35 @@ class Item:
     entry: EntryCtx
 
 
+def _senses(gloss: str) -> list[set[str]]:
+    """'to win, to earn (money)' -> [{win}, {earn}]"""
+    parts = re.split(r"[;,]", re.sub(r"\([^)]*\)", "", gloss))
+    return [words for p in parts if (words := set(normalize(p).split()) - {"to", "a", "an", "the"})]
+
+
+def same_meaning(a: str | None, b: str | None) -> bool:
+    """Whether two glosses could both be right. Errs towards yes: 'far' and 'far away' count as the same."""
+    return any(x <= y or y <= x for x in _senses(a or "") for y in _senses(b or ""))
+
+
 class Pool:
-    """All entries plus fallbacks, for distractors."""
+    """All entries plus fallbacks, for distractors: never one that would also be a right answer."""
 
     def __init__(self, entries: list[EntryCtx]):
         self.entries = entries
 
     def glosses(self, exclude: EntryCtx, kind: str) -> list[str]:
         own = [short_gloss(e.translation) for e in self.entries
-               if e.id != exclude.id and e.kind == kind and e.translation]
-        fallback = [g for _, g, _ in FALLBACK] if kind == "WORD" else []
+               if e.id != exclude.id and e.kind == kind and e.translation
+               and not same_meaning(e.translation, exclude.translation)]
+        fallback = [g for w, g, _ in FALLBACK
+                    if w != exclude.headword and not same_meaning(g, exclude.translation)] if kind == "WORD" else []
         return [g for g in own + fallback if g]
 
     def headwords(self, exclude: EntryCtx, kind: str = "WORD") -> list[str]:
-        own = [e.headword for e in self.entries if e.id != exclude.id and e.kind == kind and not e.is_function_word]
-        return own + ([w for w, _, _ in FALLBACK] if kind == "WORD" else [])
+        own = [e.headword for e in self.entries if e.id != exclude.id and e.kind == kind and not e.is_function_word
+               and not same_meaning(e.translation, exclude.translation)]
+        return own + ([w for w, g, _ in FALLBACK if not same_meaning(g, exclude.translation)] if kind == "WORD" else [])
 
     def translations(self, exclude: Example) -> list[str]:
         out = []
