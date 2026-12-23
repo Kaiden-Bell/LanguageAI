@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { Progress } from './api'
+import { rankRatio } from './rank'
 
 function time(iso: string) {
   return new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
@@ -12,9 +13,8 @@ export default function RankProgress({ progress, onBoss, showRemaining = false }
 }) {
   const { rank, next_rank: next, boss } = progress
   const span = next ? next.min_xp - rank.min_xp : 1
-  // Can be below the rank's threshold after a deleted session took its XP back; the rank itself stays.
   const into = Math.max(0, progress.total_xp - rank.min_xp)
-  const ratio = next ? Math.min(1, Math.max(0, into / span)) : 1
+  const ratio = rankRatio(progress)
   let caption = 'Highest rank reached'
   if (boss.rank) caption = `XP reached for ${boss.rank}`
   else if (next) caption = showRemaining

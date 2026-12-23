@@ -560,3 +560,13 @@ p.q-write {
     width: 100%;
   }
 }
+
+/* A session's notes can run long; the sentence is what matters here. */
+.q-saved {
+  text-wrap: wrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}

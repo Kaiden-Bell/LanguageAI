@@ -56,3 +56,10 @@ export function gradeRetry(original: AssessmentItem, asked: AssessmentItem, text
     : original.outcome === 'MISS' ? original.feedback : `The answer is “${answer}”.`
   return { ...asked, response_text: text, outcome, feedback }
 }
+
+/** Short Spanish reads like a poster; long sentences still have to fit a phone. */
+export function sizeFor(text: string): string {
+  const words = text.trim().split(/\s+/).length
+  if (words <= 4 && text.length <= 28) return 'lg'
+  return words <= 8 ? 'md' : 'sm'
+}

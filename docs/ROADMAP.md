@@ -155,8 +155,11 @@ The endpoint is `POST /api/assessments/{id}/answers`.
   - new words
   - weak words, and how many are due
   - the last quiz
+- **`POST /api/today`** is what the home screen opens on: today's warm-up, a prompt to save a first word, or the finished day. It replaced the recap card, so the app no longer reads `GET /api/recap`.
 - **The warm-up** is offered on the first visit of a day:
-  - 5 items, built by code only, so it works when the model is down
+  - it opens on a sentence the learner saved, when there is one
+  - an unfinished one is carried on with the same day
+  - 5 items or as many as the word bank allows, down to one, built by code only, so it works when the model is down
   - only the first warm-up of the day pays XP, under its own daily cap
   - it counts toward the streak
 

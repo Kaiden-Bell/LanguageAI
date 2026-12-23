@@ -28,7 +28,7 @@ export default function Warmup({ onDone, onStudy, onOpenWord }: { onDone: () => 
         <p>{error.message}</p>
         <div className="actions">
           {error.needsStudy && <button className="btn primary" onClick={onStudy}>Start Study Session</button>}
-          <button className="btn ghost" onClick={onDone}>Back to dashboard</button>
+          <button className="btn ghost" onClick={onDone}>Back to Today</button>
         </div>
       </div>
     )

@@ -1,6 +1,7 @@
 import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { api, ApiError, type AnalyticsPeriod, type AnalyticsPoint, type AnalyticsReport } from './api'
 import RankProgress from './RankProgress'
+import SkillProfile from './SkillProfile'
 import './Analytics.css'
 
 const PERIODS: { value: AnalyticsPeriod; label: string }[] = [
@@ -203,7 +204,7 @@ export default function Analytics({ refresh, onBack, onBoss }: {
   return (
     <>
       <header className="page-head">
-        <button className="btn ghost back" onClick={onBack}>← Dashboard</button>
+        <button className="btn ghost back" onClick={onBack}>← Today</button>
         <div className="analytics-header">
           <h1>Analytics</h1>
           <div className="seg" role="group" aria-label="Analytics period">
@@ -231,6 +232,7 @@ export default function Analytics({ refresh, onBack, onBoss }: {
         <>
           <Overview summary={data.summary} />
           <Trends key={period} report={data} />
+          <SkillProfile refresh={refresh} />
           <RankHistory report={data} onBoss={onBoss} />
         </>
       ) : !error && <p className="status" role="status">Loading analytics…</p>}

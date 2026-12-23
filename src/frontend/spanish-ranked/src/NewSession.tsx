@@ -33,11 +33,11 @@ function TermInput({ value, index, keepPhrase, onChange, onKeepPhrase }: {
   )
 }
 
-export default function NewSession({ onSaved }: { onSaved: (award: Award) => void }) {
+export default function NewSession({ firstTerm = '', onSaved }: { firstTerm?: string; onSaved: (award: Award) => void }) {
   const [activity, setActivity] = useState('SPEAKING')
   const [minutes, setMinutes] = useState('20')
   const [context, setContext] = useState('')
-  const [terms, setTerms] = useState([{ text: '', keepPhrase: true }])
+  const [terms, setTerms] = useState([{ text: firstTerm, keepPhrase: true }])
   const [sentences, setSentences] = useState([''])
   const [errors, setErrors] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -96,7 +96,7 @@ export default function NewSession({ onSaved }: { onSaved: (award: Award) => voi
 
         <label className="field">
           <span>What did you talk about or study?</span>
-          <textarea value={context} onChange={(e) => setContext(e.target.value)} maxLength={2000} rows={2} required
+          <textarea value={context} autoFocus={!!firstTerm} onChange={(e) => setContext(e.target.value)} maxLength={2000} rows={2} required
             placeholder="We talked about missing family." />
         </label>
 

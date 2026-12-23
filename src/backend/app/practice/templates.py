@@ -208,10 +208,13 @@ def conjugate(e: EntryCtx, pool: Pool, rng: random.Random) -> Item | None:
                  "explain": f"{e.headword} · {PERSONS[person]['label']} · {TENSES[tense]['label']}: {accept[0]}."}, e)
 
 
-def cloze(e: EntryCtx, pool: Pool, rng: random.Random) -> Item | None:
+def cloze(e: EntryCtx, pool: Pool, rng: random.Random, own: bool = False) -> Item | None:
+    """own: only sentences the learner saved."""
     if e.is_function_word:
         return None
     if e.kind == "PHRASE":
+        if own:
+            return None
         content = [w for w in e.phrase_words if w.get("pos") != "FUNCTION"]
         if len(e.phrase_words) < 2 or not content:
             return None
@@ -236,6 +239,8 @@ def cloze(e: EntryCtx, pool: Pool, rng: random.Random) -> Item | None:
     forms = e.all_forms() if e.is_verb else {e.headword, f"{e.headword}s", f"{e.headword}es", *(f for f, _ in e.forms)}
     candidates = []
     for x in e.examples:
+        if own and x.source != "LEARNER":
+            continue
         for t in tokens(x.es):
             # For a verb the hint is the infinitive, so blanking the infinitive itself would give it away.
             if t in forms and (not e.is_verb or t != e.headword):
@@ -254,11 +259,13 @@ def cloze(e: EntryCtx, pool: Pool, rng: random.Random) -> Item | None:
         cells = [c for c in cells_for(e.table, e.headword, answer.casefold()) if c.tense in TENSES]
         tense = cells[0].tense if cells else None
     else:
-        hint, skill, explain = short_gloss(e.translation), "VOCABULARY", None
+        hint, skill = short_gloss(e.translation), "VOCABULARY"
         if not hint:
             return None
+        explain = f"{e.headword} means “{hint}”."
     return Item("CLOZE", "WRITING", skill, "Fill in the missing word.",
-                {"input": "text", "cloze": {"before": before, "after": after}, "hint": hint, "translation": x.en},
+                {"input": "text", "cloze": {"before": before, "after": after}, "hint": hint, "translation": x.en,
+                 **({"saved": x.saved} if x.saved else {})},
                 {"check": "typed", "accept": [answer], "display": answer, "explain": explain or f"The sentence is “{x.es}”.",
                  "tense": tense}, e)
 

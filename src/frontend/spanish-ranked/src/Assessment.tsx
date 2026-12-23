@@ -43,14 +43,17 @@ type RunnerProps = {
   title?: string
   /** Shown above the results. */
   lead?: ReactNode
+  /** On the home screen: the open question sits in the page, and going on from it takes over the window. */
+  home?: { top: ReactNode; line: ReactNode }
 }
 
 /** Answers one question at a time: code-checked questions show their result straight away. */
-export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThemes, title = 'Quiz', lead }: RunnerProps) {
+export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThemes, title = 'Quiz', lead, home }: RunnerProps) {
   const { speak, available } = useSpanishVoice()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState<number | null>(null) // item whose feedback is showing
+  const [atHome, setAtHome] = useState(!!home)
   const [fresh] = useState(quiz.status !== 'GRADED')
 
   const total = quiz.items.length
@@ -125,13 +128,26 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
   if (current) {
     const position = quiz.items.indexOf(current)
     const run = position - quiz.items.slice(0, position + 1).findLastIndex((i) => i.outcome !== 'HIT')
-    // Only a boss battle can be picked up again.
-    const losesPlace = quiz.kind !== 'BOSS' && lit > 0 && lit < 1
+    // Boss battles and warm-ups can be picked up again.
+    const losesPlace = quiz.kind === 'QUICK' && lit > 0 && lit < 1
+    const next = () => {
+      const update = () => {
+        setReviewing(null)
+        setAtHome(false)
+      }
+      if (atHome || pendingIndex === -1) smoothly(update)
+      else update()
+    }
+    const question = (
+      <Question key={current.id} item={current} answered={!!shown} run={run} last={pendingIndex === -1} busy={busy} error={error}
+        speak={speak} onAnswer={answer} onRecord={record} onSkip={skip} onNext={next} calm={atHome}
+        note={atHome ? `${position > 0 ? 'Back to today’s warm-up' : 'Today’s warm-up'}, question ${position + 1} of ${total}` : undefined} />
+    )
+    if (home && atHome) return <div className="t-stage">{home.top}{question}{home.line}</div>
     return (
-      <div className="q-stage">
+      <div className={home ? 'q-stage day' : 'q-stage'}>
         <QuestionHeader title={title} items={quiz.items} current={current} answered={!!shown} confirmLeave={losesPlace} onLeave={onDone} />
-        <Question key={current.id} item={current} answered={!!shown} run={run} last={pendingIndex === -1} busy={busy} error={error}
-          speak={speak} onAnswer={answer} onRecord={record} onSkip={skip} onNext={() => (pendingIndex === -1 ? smoothly(() => setReviewing(null)) : setReviewing(null))} />
+        {question}
       </div>
     )
   }
@@ -149,7 +165,7 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
         </header>
         <p className="status grading-wait" role="status"><span className="pulse" aria-hidden="true" />Grading…</p>
         <div className="actions">
-          <button className="btn primary" onClick={onDone}>Back to dashboard</button>
+          <button className="btn primary" onClick={onDone}>Back to Today</button>
           {onAgain && <button className="btn" onClick={onAgain}>Start another quiz</button>}
         </div>
       </>
@@ -171,7 +187,7 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
             {quiz.grading_error && <p className="error" role="alert">{quiz.grading_error}</p>}
             <div className="actions">
               <button className="btn primary" onClick={retry}>Try grading again</button>
-              <button className="btn ghost" onClick={onDone}>Back to dashboard</button>
+              <button className="btn ghost" onClick={onDone}>Back to Today</button>
             </div>
           </>
         )}
@@ -238,11 +254,14 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; needsStudy?: boolean } | null>(null)
   const [speaking, setSpeaking] = useState<SpeakingAvailability>('off')
+  const [outage, setOutage] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     Promise.all([api.settings(controller.signal), api.systemStatus(controller.signal)])
       .then(([prefs, status]) => {
+        if (status.model !== 'ok') setOutage('The local language model is not reachable, so quizzes skip free sentences and sentence practice is unavailable.')
+        else if (status.languagetool !== 'ok') setOutage('The grammar checker is offline. Free sentences are graded without its hints.')
         if (!prefs.speaking) setSpeaking('off')
         else if (!recordingSupported()) setSpeaking('no-mic')
         else setSpeaking(status.speech === 'ok' ? 'ok' : 'down')
@@ -328,6 +347,7 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
             </small>
           </div>
         </div>
+        {outage && <p className="hint">{outage}</p>}
         {speaking === 'down' && (
           <p className="hint">Speaking is on, but the speech service isn’t running on the server, so quizzes skip speaking questions for now.</p>
         )}

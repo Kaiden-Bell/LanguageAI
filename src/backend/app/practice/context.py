@@ -17,6 +17,7 @@ class Example:
     es: str
     en: str | None  # None for the learner's own sentences
     source: str  # TATOEBA / WIKTIONARY / LEARNER
+    saved: dict | None = None  # where the learner saved it: {"session_id", "context", "at"}
 
 
 @dataclass
@@ -109,15 +110,17 @@ def load_entries(conn: sqlite3.Connection, verbs: VerbData, user_id: int) -> lis
                     e.examples.append(Example(x["es_text"], x["en_text"], x["source"]))
 
     # The learner's own sentences, attached to every entry they use.
-    own = [s["sentence_text"] for s in conn.execute(
-        "SELECT st.sentence_text FROM study_sentences st JOIN study_sessions ss ON ss.id = st.study_session_id"
-        " WHERE ss.user_id = ? ORDER BY st.id DESC", (user_id,))]
+    own = [Example(s["sentence_text"], None, "LEARNER",
+                   {"session_id": s["id"], "context": s["context_text"], "at": s["created_at"]})
+           for s in conn.execute(
+        "SELECT st.sentence_text, ss.id, ss.context_text, ss.created_at FROM study_sentences st"
+        " JOIN study_sessions ss ON ss.id = st.study_session_id WHERE ss.user_id = ? ORDER BY st.id DESC", (user_id,))]
     for e in entries:
         if e.kind == "PHRASE":
             needle = f" {' '.join(tokens(e.headword))} "
-            matches = [s for s in own if needle in f" {' '.join(tokens(s))} "]
+            matches = [x for x in own if needle in f" {' '.join(tokens(x.es))} "]
         else:
             forms = e.all_forms()
-            matches = [s for s in own if forms & set(tokens(s))]
-        e.examples.extend(Example(s, None, "LEARNER") for s in matches[:5] if len(tokens(s)) <= MAX_SENTENCE_WORDS)
+            matches = [x for x in own if forms & set(tokens(x.es))]
+        e.examples.extend(x for x in matches[:5] if len(tokens(x.es)) <= MAX_SENTENCE_WORDS)
     return entries

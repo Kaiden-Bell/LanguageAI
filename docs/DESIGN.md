@@ -35,19 +35,16 @@ Dark only (`color-scheme: dark`). There is no light theme.
 
 - **Shell:** a sticky full-height left rail containing:
   - the brand: "Language AI" with "LEARN SPANISH" under it
-  - the nav: Dashboard, Study, Quiz, Words, History
+  - the nav: Today, Study, Quiz, Words, History
   - a footer with "Signed in as" and Sign out
 - **Below 960px:** the rail becomes a top bar. Brand and Sign out sit on the first row, and the nav takes its own full-width row, spread edge to edge with tighter padding, so all five items fit a 360px phone without scrolling.
 - **Content:** `.view` is capped at 76rem and has a fluid side gutter.
-- **Dashboard:** a greeting hero, then a `1.5fr / 1fr` grid:
-  - first row: rank card and streak card
-  - second row: skill profile and recent sessions
-  - below 960px it becomes one column
+- **Today** fills the window with the day's scene: words on the left, the place on the right. Below 960px the place sits above the words. See Components.
 
 ## Scene banner
 
 - `Scene.tsx` shows one of five scenes per calendar day: Granada, Barcelona, Salamanca, Cantabria and Sevilla.
-- It is 26rem tall on the dashboard and sign-in, and 9rem on the other views. Over the scene sit a warm radial highlight, a left fade and a bottom fade to `--bg`, plus SVG grain.
+- It fills the window on Today and during a quiz, is 26rem tall on sign-in, and 9rem on the other views. Over the scene sit a warm radial highlight, a left fade and a bottom fade to `--bg`, plus SVG grain.
 - **Photos:** each scene loads `public/scenes/<id>.webp` if the file exists. Without it, the scene's three-colour tint gradient shows instead.
 - **Caption:** the top-right caption and the `role="img"` label appear only once a real photo has loaded, so the UI never describes an image that isn't there.
 - **Photo spec:**
@@ -75,7 +72,7 @@ Dark only (`color-scheme: dark`). There is no light theme.
     - **A right answer is the reward.** Light sweeps through the Spanish, a glow swells behind it and embers rise off it (`Embers.tsx`), more of them for each right answer in a row. It never delays Next. Misses stay still, and reduced motion keeps only the colour.
     - **The scene lights up** a step with every answer, right or wrong, through `--lit` (0–1) on `<html>`. A fixed scrim keeps text readable at full light.
     - **Inputs:** `.q-option` buttons (also keys 1–4), a `.q-gap` inside the sentence, a `.q-write` line, `.tile` buttons for word order, and Play and Slowly for listening. The `.accent-bar` and the key numbers are hidden on touch screens.
-    - **Leaving** part-way asks first, because only a boss battle can be resumed.
+    - **Leaving** part-way asks first, because a quiz can't be resumed. Warm-ups (the same day) and boss battles can, so they close at once.
   - **Results** (`Results.tsx`, `Results.css`) stay on the same stage. One thing per screen:
     - **The overview** is one panel, laid out so a laptop shows all of it without scrolling. In order of weight: the score, one sentence on what improved, a mark per question, a small XP box, then skills and topics side by side. Graphs and per-question points stay behind "View detailed performance" (`SkillChart.tsx`); clicking a skill opens its own. Every mark, dot and question opens that answer.
     - **The scene steps back.** Results tint and dim the photo with `--accent` mixed into `--bg`, so the tint follows the theme.
@@ -86,10 +83,14 @@ Dark only (`color-scheme: dark`). There is no light theme.
     - **A second try** ends the review. It reuses the question screen, is judged in the browser (`answers.ts`) and is never saved, so it earns no XP and leaves the score alone. Free sentences and readings can't be retried this way.
     - Embers rise off the score only when everything is right.
     - Text and graphs sit on opaque cards. Never set several answers as one run of text: they read as a single sentence.
-- Dashboard additions:
-  - **`.recap-card`** ("Since last time") sits above the grid, with word chips (`.tag-link`) that open the word. While the warm-up is pending it holds the view's one primary button, and Start Study Session drops to outline.
-  - **The skill profile** shows real bars once a skill has 8 answers, and the Vocabulary and Grammar rows sit below a hairline.
-  - **The rank card** gains a `.boss-callout` when a boss battle is open.
+- Today (`Today.tsx`, `Today.css`), the home screen. It opens on something to do, never on a report. `POST /api/today` picks one of three layouts, and there are only three:
+  - **Question:** the first question of today's warm-up, whenever it can be built a gap in a sentence the learner saved, with when and where it was saved above it (`SavedCue`). The cursor is already in the gap, except on touch screens. It is the same `Question` and `QuizRunner` as a quiz: answering moves nothing, and Next cross-fades into the full-screen warm-up. Listening questions never play by themselves here.
+  - **Capture:** when there is nothing to practise yet, one line to type a first word. It carries on into the study form.
+  - **Done:** the learner's sentence, complete, then "¡Muy bien! You're done for today." (without the praise when nothing was right), how many words are waiting tomorrow, and the score. Spanish here always says why it is shown ("You saved this", "You remembered this today").
+  - **The place lights up for the day.** Dusk until the first answer, a step lighter with each one, fully lit until tomorrow. Going from Today into the warm-up (`.q-stage.day`) must never get darker.
+  - **The footer** (`.t-line`) is rank and streak, what comes next, and one thin bar between them. It opens Analytics. The boss battle gets a button there only when it can be fought.
+  - **An unfinished warm-up is carried on with** the same day. The number of questions shown is always the number built.
+- Analytics holds the skill profile (`SkillProfile.tsx`): real bars once a skill has 8 answers. The rank card there gains a `.boss-callout` when a boss battle is open.
 - Settings (`Settings.tsx`), opened from the Settings button next to Sign out (in the rail, or in the top bar on phones), so the main nav stays at five items. The page is a stack of cards:
   - **Practice:** quiz and warm-up length, listening on or off, and the Spanish voice and speed. Voice and speed are saved on the device, the rest on the server.
   - **Motion:** a `.seg` with "Follow my device" and "Always reduce".
@@ -105,13 +106,13 @@ Dark only (`color-scheme: dark`). There is no light theme.
     - side column: your translation, meanings, linked phrases or words, and your history
   - **The conjugation table** (`.conj`) sits in a horizontally scrollable `.conj-scroll` so the page itself never scrolls sideways. Forms the learner has logged are `<mark>`ed with an olive outline. The table shows the main tenses and persons by default, with a toggle for all of them.
   - Source attribution sits in `.foot` under the page.
-- `.notice.warn` is the dashboard banner when the model or grammar checker is offline. It is advisory: the dashboard works without it.
+- A model or grammar checker outage is a `.hint` on the quiz start screen, the only place it changes anything.
 - `.card` and `.panel` are translucent surfaces. `.notice` is the save confirmation, `.error` the error box, `.empty` the dashed empty state, and `.tags` and `.sentences` are used in History entries.
 
 ## Rules
 
 - No kicker or eyebrow above headings. No progress rings or sparklines. No rows of icon cards.
-- Ship no placeholders. Features that aren't built (such as challenges) get no nav item or button. "Quick Assessment" is the secondary dashboard CTA now that quizzes exist.
+- Ship no placeholders. Features that aren't built (such as challenges) get no nav item or button.
 - Skills read "Not yet assessed" until there is real assessment data. Never show an invented CEFR level.
 - Rank is an activity rank, not a proficiency claim.
 - Keep the focus ring visible (2px accent). The question screen's text fields show focus with a `--lamp` underline and caret instead. `prefers-reduced-motion` turns off all transitions and animations.

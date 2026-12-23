@@ -27,7 +27,7 @@ function Outcome({ state, onPractice }: { state: BossState; onPractice: () => vo
       <h2>{won ? `You are now ${r.rank}` : `Not this time`}</h2>
       <p className="meta">
         {won
-          ? 'Every stage passed. Your new rank is on the dashboard.'
+          ? 'Every stage passed. You have a new rank.'
           : `Each stage needs ${pct(r.stage_pass)} and the whole battle ${pct(r.overall_pass)}. Your missed words are back in your review queue.`}
       </p>
       <ul className="boss-stages">
@@ -128,7 +128,7 @@ export default function Boss({ onDone, onPractice, onOpenWord, onThemes }: {
             </button>
           )}
           {state.status === 'COOLDOWN' && <button className="btn primary" onClick={onPractice}>Warm up on what you missed</button>}
-          <button className="btn ghost" onClick={onDone}>Back to dashboard</button>
+          <button className="btn ghost" onClick={onDone}>Back to Today</button>
         </div>
       </section>
     </>

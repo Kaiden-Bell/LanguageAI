@@ -142,3 +142,108 @@ def test_answer_keys_record_the_tense_for_grammar_questions(api, raw_db):
         key = json.loads(raw_db.execute("SELECT answer_json FROM assessment_items WHERE id = ?", (item["id"],)).fetchone()[0])
         if item["item_type"] in ("FORM_ID", "CONJUGATE"):
             assert key["tense"]
+
+
+# ---------------------------------------------------------------- today
+
+
+def today(api, **body):
+    r = api.post("/api/today", json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_today_starts_by_asking_for_a_first_word(api):
+    assert today(api) == {"state": "capture", "warmup": None, "due_tomorrow": 0}
+
+
+def test_today_opens_on_a_sentence_the_learner_saved(api):
+    log_study(api, context_text="A phone call home", terms=["extrañar", "poder", "viajar", "comer"],
+              sentences=["Mis padres me extrañan mucho."])
+    for _ in range(5):
+        t = today(api)
+        item = t["warmup"]["items"][0]
+        assert t["state"] == "question" and item["item_type"] == "CLOZE"
+        cloze = item["payload"]["cloze"]
+        assert (cloze["before"], cloze["after"]) == ("Mis padres me ", " mucho.")
+        assert item["payload"]["hint"] == "extrañar"
+        assert item["payload"]["saved"]["context"] == "A phone call home"
+
+
+def test_one_saved_word_is_enough_for_a_warmup(api, raw_db):
+    log_study(api, terms=["extrañar"], sentences=["Te extraño."])
+    warmup = today(api)["warmup"]
+    assert len(warmup["items"]) >= 1
+    assert finish(api, raw_db, warmup)["status"] == "GRADED"
+
+
+def test_coming_back_carries_on_with_the_same_warmup(api, raw_db):
+    log_study(api)
+    first = today(api)["warmup"]
+    assert today(api)["warmup"]["id"] == first["id"]
+    item = first["items"][0]
+    api.post(f"/api/assessments/{first['id']}/answers", json={"item_id": item["id"], "text": "zzz"})
+    # Once started it stays, even if words are added; the warm-up page carries on with it too.
+    raw_db.execute("UPDATE assessments SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 second')")
+    raw_db.commit()
+    log_study(api, terms=["hablar"])
+    again = api.post("/api/warmups").json()
+    assert again["id"] == first["id"] and again["items"][0]["response_text"] == "zzz"
+
+
+def test_an_unstarted_warmup_is_rebuilt_when_something_changed(api, raw_db):
+    session = log_study(api, sentences=["Mis padres me extrañan mucho."], terms=["extrañar", "poder", "viajar"])
+
+    def older():
+        # Timestamps are whole seconds, so step back rather than wait.
+        raw_db.execute("UPDATE assessments SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 second')")
+        for table in ("bank_entries", "study_sessions"):
+            raw_db.execute(f"UPDATE {table} SET created_at = '2026-01-01T00:00:00Z'")
+        raw_db.commit()
+
+    first = today(api)["warmup"]["id"]
+    older()
+    assert today(api)["warmup"]["id"] == first
+    log_study(api, terms=["hablar"], sentences=["Hablo con mi madre."])
+    second = today(api)["warmup"]["id"]
+    assert second != first
+    older()
+    api.patch("/api/settings", json={"warmup_items": 3})
+    third = today(api)["warmup"]
+    assert third["id"] != second and len(third["items"]) == 3
+    older()
+    raw_db.execute("UPDATE user_settings SET updated_at = '2026-01-01T00:00:00Z'")
+    raw_db.commit()
+    saved = [i["payload"]["saved"]["session_id"] for i in third["items"] if "saved" in i["payload"]]
+    assert today(api)["warmup"]["id"] == third["id"]
+    assert api.delete(f"/api/study-sessions/{saved[0]}").status_code < 300
+    assert today(api)["warmup"]["id"] != third["id"]
+
+
+def test_yesterdays_unfinished_warmup_is_left_behind(api, raw_db):
+    log_study(api)
+    first = today(api)["warmup"]
+    api.post(f"/api/assessments/{first['id']}/answers", json={"item_id": first["items"][0]["id"], "text": "zzz"})
+    raw_db.execute("UPDATE assessments SET created_at = '2026-01-01T10:00:00Z'")
+    raw_db.commit()
+    assert today(api)["warmup"]["id"] != first["id"]
+
+
+def test_a_device_without_a_voice_is_not_handed_listening_questions(api):
+    log_study(api, terms=["poder", "viajar", "comer", "vivir", "hablar"])
+    listening = {"LISTEN_PICK", "DICTATION"}
+    for _ in range(8):
+        today(api, listening=True)
+        assert not listening & {i["item_type"] for i in today(api, listening=False)["warmup"]["items"]}
+
+
+def test_a_finished_warmup_ends_the_day_until_tomorrow(api, raw_db):
+    log_study(api)
+    warmup = today(api)["warmup"]
+    finish(api, raw_db, warmup)
+    done = today(api)
+    assert done["state"] == "done" and done["warmup"]["id"] == warmup["id"]
+    assert done["due_tomorrow"] >= len(warmup["items"])  # a first right answer comes back the next day
+    raw_db.execute("UPDATE assessments SET graded_at = '2026-01-01T10:00:00Z'")
+    raw_db.commit()
+    assert today(api)["state"] == "question"

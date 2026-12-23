@@ -57,14 +57,16 @@
 }
 
 .analytics-chart .card-head,
-.analytics-rank .card-head {
+.analytics-rank .card-head,
+.analytics-skills .card-head {
   border: 0;
   margin: 0 0 1.5rem;
   padding: 0;
 }
 
 .analytics-chart .card-head h2,
-.analytics-rank .card-head h2 {
+.analytics-rank .card-head h2,
+.analytics-skills .card-head h2 {
   font-size: 0.95rem;
 }
 
@@ -236,5 +238,22 @@
     flex: 1;
     padding-inline: 0.2rem;
     font-size: 0.875rem;
+  }
+}
+
+.analytics-skills {
+  backdrop-filter: none;
+  margin-top: 1.25rem;
+}
+
+.skill-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 3rem;
+}
+
+@media (max-width: 960px) {
+  .skill-columns {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -109,7 +109,6 @@
   transition: height 0.5s var(--ease-out);
 }
 
-.stage[data-view='dashboard'] .scene,
 .stage[data-view='signin'] .scene {
   height: 26rem;
 }
@@ -161,7 +160,6 @@
   max-width: 76rem;
 }
 
-.stage[data-view='dashboard'] .view,
 .stage[data-view='signin'] .view {
   padding-top: 5rem;
 }
@@ -210,7 +208,6 @@
   margin-top: 8rem;
 }
 
-/* ---------- dashboard ---------- */
 .notice {
   border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
   background: color-mix(in srgb, var(--surface) 90%, transparent);
@@ -219,31 +216,6 @@
   border-radius: var(--radius);
   margin-bottom: 1.25rem;
   max-width: 46rem;
-}
-
-.hello {
-  min-height: 15rem;
-  display: grid;
-  align-content: end;
-  justify-items: start;
-  gap: 0.5rem;
-  margin-bottom: 2.5rem;
-}
-
-.hello h1 {
-  font-size: clamp(2.6rem, 6vw, 4.2rem);
-  letter-spacing: -0.01em;
-}
-
-.hello-sub {
-  font: italic 400 1.3rem/1.3 var(--font-display);
-  color: var(--ink-2);
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: 1.25rem;
 }
 
 .card {
@@ -272,18 +244,6 @@
 .rank-card .bar {
   margin: 1.5rem 0 0.85rem;
   height: 8px;
-}
-
-.streak-card {
-  display: flex;
-  flex-direction: column;
-}
-
-.streak-card .meta-group {
-  margin-top: auto;
-  padding-top: 1.5rem;
-  display: grid;
-  gap: 0.35rem;
 }
 
 .card-head {
@@ -469,10 +429,6 @@
 /* ---------- quiz ---------- */
 .quiz-options {
   align-items: start;
-}
-
-.notice.warn {
-  border-color: var(--bad);
 }
 
 /* ---------- small screens ---------- */
@@ -894,58 +850,6 @@ h3.sub:first-of-type {
 .term-chip strong {
   color: var(--ink-2);
   font-weight: 600;
-}
-
-/* ---------- recap ---------- */
-.recap-card {
-  margin-bottom: 1.25rem;
-  max-width: 52rem;
-}
-
-.recap-context {
-  font: 1.15rem/1.4 var(--font-display);
-  margin-bottom: 0.9rem;
-  overflow-wrap: anywhere;
-}
-
-.recap-words {
-  margin-bottom: 0.9rem;
-}
-
-.recap-words li {
-  padding: 0;
-  background: none;
-}
-
-.tag-link {
-  font: 0.95rem var(--font-display);
-  padding: 0.45rem 0.7rem;
-  min-height: 44px;
-  border-radius: 3px;
-  background: var(--selected);
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: border-color 0.18s;
-}
-
-.tag-link:hover {
-  border-color: var(--accent);
-}
-
-.tag-tr {
-  font-family: var(--font-ui);
-  color: var(--ink-2);
-  font-size: 0.85rem;
-}
-
-.recap-card .meta + .meta {
-  margin-top: 0.3rem;
-}
-
-.skill-list.areas {
-  margin-top: 0.5rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--line);
 }
 
 .weakest {
@@ -1382,11 +1286,6 @@ input[type='range']:focus {
     white-space: nowrap;
   }
 
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .stage[data-view='dashboard'] .scene,
   .stage[data-view='signin'] .scene {
     height: 21rem;
   }
@@ -1395,13 +1294,8 @@ input[type='range']:focus {
     padding-top: 5.5rem;
   }
 
-  .stage[data-view='dashboard'] .view,
   .stage[data-view='signin'] .view {
     padding-top: 3rem;
-  }
-
-  .hello {
-    min-height: 11rem;
   }
 
   .signin {

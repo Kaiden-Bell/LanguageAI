@@ -69,6 +69,8 @@ export type ItemPayload = {
   hint?: string | null
   translation?: string | null
   cloze?: { before: string; after: string }
+  /** The sentence is one the learner saved: during what, and when. */
+  saved?: { session_id: number; context: string; at: string }
   tiles?: string[]
   long?: boolean
 }
@@ -285,21 +287,11 @@ export type LookupPreview = {
 
 export type EntryBrief = Pick<BankSummary, 'id' | 'kind' | 'headword' | 'translation' | 'strength'>
 
-export type Recap =
-  | { empty: true; warmup_done_today: boolean }
-  | {
-      empty: false
-      previous_day: string | null
-      sessions: { id: number; created_at: string; local_date: string; activity_type: string; context_text: string; entries: EntryBrief[] }[]
-      weak: EntryBrief[]
-      due_count: number
-      untested_count: number
-      bank_size: number
-      last_quiz: { id: number; kind: string; graded_at: string; correct: number; total: number } | null
-      streak: Progress['streak']
-      warmup_done_today: boolean
-      warmup_items: number
-    }
+/** What the home screen opens on. */
+export type Today =
+  | { state: 'question'; warmup: Assessment; due_tomorrow: number }
+  | { state: 'capture'; warmup: null; due_tomorrow: number }
+  | { state: 'done'; warmup: Assessment; due_tomorrow: number }
 
 export type SkillScore = {
   key: string
@@ -439,7 +431,7 @@ export const api = {
   boss: (signal?: AbortSignal) => request<BossState>('GET', '/api/boss', undefined, signal),
   startBoss: (listening: boolean) =>
     request<{ boss: BossState; assessment: Assessment }>('POST', '/api/boss', { listening }),
-  recap: (signal?: AbortSignal) => request<Recap>('GET', '/api/recap', undefined, signal),
+  today: (listening: boolean) => request<Today>('POST', '/api/today', { listening }),
   skills: (signal?: AbortSignal) => request<Skills>('GET', '/api/progress/skills', undefined, signal),
   createWarmup: (listening: boolean) => request<Assessment>('POST', '/api/warmups', { listening }),
   createAssessment: (body: { focus?: QuizFocus; period_days?: QuizPeriodDays; listening?: boolean; speaking?: boolean } = {}) =>

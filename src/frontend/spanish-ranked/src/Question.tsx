@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
-import type { AssessmentItem } from './api'
-import { explanation } from './answers'
+import type { AssessmentItem, ItemPayload } from './api'
+import { explanation, sizeFor } from './answers'
 import Embers from './Embers'
 import { OUTCOME_LABEL } from './labels'
 import { PlayIcon, SpeakAnswer, SpeechResultView } from './Speaking'
@@ -23,13 +23,10 @@ type Props = {
   onRecord?: (audio: Blob) => void
   onSkip?: () => void
   onNext: () => void
-}
-
-/** Short Spanish reads like a poster; long sentences still have to fit a phone. */
-function sizeFor(text: string): string {
-  const words = text.trim().split(/\s+/).length
-  if (words <= 4 && text.length <= 28) return 'lg'
-  return words <= 8 ? 'md' : 'sm'
+  /** On the home screen: nothing plays by itself, and no keyboard slides up on a phone. */
+  calm?: boolean
+  /** Shown beside the button until there is a verdict. */
+  note?: ReactNode
 }
 
 function Listen({ text, speak, autoplay }: { text: string; speak: Props['speak']; autoplay: boolean }) {
@@ -46,8 +43,22 @@ function Listen({ text, speak, autoplay }: { text: string; speak: Props['speak']
   )
 }
 
-function Landed({ item }: { item: AssessmentItem }) {
+export function Landed({ item }: { item: AssessmentItem }) {
   return <span className={`q-landed ${item.outcome?.toLowerCase() ?? 'saved'}`} lang="es">{item.answer ?? item.response_text}</span>
+}
+
+function savedWhen(iso: string): string {
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const at = new Date(iso)
+  const days = Math.round((midnight(new Date()) - midnight(at)) / 86_400_000)
+  if (days <= 0) return 'today'
+  if (days === 1) return 'yesterday'
+  if (days < 7) return `on ${at.toLocaleDateString('en', { weekday: 'long' })}`
+  return `on ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: days > 300 ? 'numeric' : undefined })}`
+}
+
+export function SavedCue({ saved }: { saved: NonNullable<ItemPayload['saved']> }) {
+  return <span className="q-saved">You saved this {savedWhen(saved.at)}{'\u00a0'}· {saved.context}</span>
 }
 
 function Choices({ item, answered, busy, onAnswer }: Pick<Props, 'item' | 'answered' | 'busy' | 'onAnswer'>) {
@@ -85,7 +96,7 @@ function Choices({ item, answered, busy, onAnswer }: Pick<Props, 'item' | 'answe
   )
 }
 
-export default function Question({ item, answered, run, last, busy, error, speak, onAnswer, onRecord, onSkip, onNext }: Props) {
+export default function Question({ item, answered, run, last, busy, error, speak, onAnswer, onRecord, onSkip, onNext, calm = false, note }: Props) {
   const p = item.payload
   const tiles = p.tiles ?? []
   const [value, setValue] = useState('')
@@ -95,8 +106,8 @@ export default function Question({ item, answered, run, last, busy, error, speak
 
   useEffect(() => {
     if (answered) next.current?.focus()
-    else field.current?.focus()
-  }, [answered])
+    else if (!calm || window.matchMedia('(pointer: fine)').matches) field.current?.focus()
+  }, [answered, calm])
 
   const typed = p.input === 'text'
   const ordering = p.input === 'order'
@@ -165,8 +176,10 @@ export default function Question({ item, answered, run, last, busy, error, speak
     <>
       {answered && item.outcome === 'HIT' && <Embers target=".q-landed, .speech-words" run={run} />}
       <form id={FORM_ID} className={`q-body size-${sizeFor(sizing)}`} onSubmit={submit}>
-        <h2 className={promptLeads ? 'q-ask lead' : 'q-ask'}>{item.prompt}</h2>
-        {p.tts && p.input !== 'audio' && <Listen text={p.tts} speak={speak} autoplay={!answered} />}
+        <h2 className={promptLeads ? 'q-ask lead' : 'q-ask'}>
+          {p.saved ? <><span className="sr">{item.prompt} </span><SavedCue saved={p.saved} /></> : item.prompt}
+        </h2>
+        {p.tts && p.input !== 'audio' && <Listen text={p.tts} speak={speak} autoplay={!answered && !calm} />}
         {sentence}
         {(p.hint || (p.translation && p.input !== 'choice')) && (
           <p className="q-hints">
@@ -213,6 +226,7 @@ export default function Question({ item, answered, run, last, busy, error, speak
 
       <footer className="q-foot">
         <div className="q-verdict" role="status">
+          {!answered && note && <span>{note}</span>}
           {answered && (
             <>
               <strong className={item.outcome?.toLowerCase() ?? 'saved'}>{item.outcome ? OUTCOME_LABEL[item.outcome] : 'Saved'}</strong>

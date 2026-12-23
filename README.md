@@ -67,13 +67,9 @@ Then turn on **Speaking questions** in Settings and use the microphone check the
    In a **Speaking** question you record yourself reading a real sentence. You see each word marked clear, close or try again, and you can tap a word to see its sounds. You also see what was heard, and your pace and pauses. The word you are practising decides the result.
 
    The recording is analysed and thrown away: only the scores are kept. **Can't speak now** skips the question without scoring it.
-5. The **Dashboard** has four parts:
-   - **Since last time**, a recap with a 5-question **warm-up**. The first warm-up each day earns a little XP.
-   - **Your rank and streak.**
-   - **A skill profile**, scored separately for Reading, Listening, Writing and Speaking from your own answers.
-   - **Recent activity.**
+5. **Today**, the home screen, opens on the first question of a short **warm-up**, whenever possible one of your own sentences with a word missing. Answer it there and carry on. The first warm-up each day earns a little XP, and one you leave unfinished waits for you until midnight. Your rank and streak are the line at the bottom.
 
-   Choose **View analytics** on the Dashboard to see XP earned, logged study time, session count and average session length. Compare daily totals for the last 7 or 30 days, or select **All time** for monthly totals. Hover over a chart, tap it or focus it and use the arrow keys to see exact values on both charts. Rank milestones always cover your full history. Study time uses only the minutes you log.
+   Choose that line to open **Analytics** and see XP earned, logged study time, session count and average session length. Compare daily totals for the last 7 or 30 days, or select **All time** for monthly totals. Hover over a chart, tap it or focus it and use the arrow keys to see exact values on both charts. Rank milestones always cover your full history. Study time uses only the minutes you log. The skill profile there scores Reading, Listening, Writing and Speaking separately, from your own answers.
 
 6. **Boss battles.** When you have the XP for the next rank, its boss battle opens: a stage each for listening, reading, grammar and writing. Win it to take the rank. Lose, and your missed words go back into review; you can try again after a short rest.
 

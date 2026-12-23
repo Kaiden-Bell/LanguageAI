@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 
 const VOICE_KEY = 'languageai.voice'
 const RATE_KEY = 'languageai.rate'
+const FOUND_KEY = 'languageai.voiceFound'
 export const DEFAULT_RATE = 0.9
 
 function read(key: string): string | null {
@@ -48,6 +49,12 @@ function storedRate(): number {
   return r >= 0.5 && r <= 1.3 ? r : DEFAULT_RATE
 }
 
+/** Whether this device had a Spanish voice last time, or null if that was never checked. Finding out can take a second. */
+export function expectVoice(): boolean | null {
+  const found = read(FOUND_KEY)
+  return found === null ? null : found === 'yes'
+}
+
 export function useSpanishVoice() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => spanishVoices())
   const [voice, setVoiceState] = useState<SpeechSynthesisVoice | null>(() => pick(spanishVoices()))
@@ -60,6 +67,7 @@ export function useSpanishVoice() {
       const list = spanishVoices()
       setVoices(list)
       setVoiceState(pick(list))
+      write(FOUND_KEY, list.length ? 'yes' : 'no')
       setChecked(true)
     }
     window.speechSynthesis.addEventListener('voiceschanged', update)
