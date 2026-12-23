@@ -337,8 +337,12 @@ CREATE INDEX idx_speech_attempts_item ON speech_attempts (assessment_item_id);
 """
 
 # Append new migrations; never edit one that has shipped. user_version is the count applied.
+# The learner's own meaning, kept apart from the Spanish. Terms are read again after they are saved, and
+# one "once - eleven" string can't say which half is which. NULL on terms typed as a single line.
+SCHEMA_V12 = "ALTER TABLE study_terms ADD COLUMN meaning TEXT;"
+
 MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
-              SCHEMA_V10, SCHEMA_V11]
+              SCHEMA_V10, SCHEMA_V11, SCHEMA_V12]
 
 
 def utc_timestamp(moment: datetime | None = None) -> str:

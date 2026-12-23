@@ -76,7 +76,6 @@ INVALID = {
     "duplicate terms": {"terms": ["Poder", "poder", "viajar"]},
     "overlong term": {"terms": ["x" * 201, "b", "c"]},
     "overlong sentence": {"sentences": ["x" * 301, "ok."]},
-    "empty context": {"context_text": "   "},
     "overlong context": {"context_text": "x" * 2001},
     "zero duration": {"duration_minutes": 0},
     "over a day": {"duration_minutes": 1441},
@@ -161,3 +160,10 @@ def test_unknown_session_is_404_and_other_users_sessions_are_hidden(authed, raw_
 def test_creating_requires_csrf_token(authed):
     del authed.headers["X-CSRF-Token"]
     assert authed.post("/api/study-sessions", json=payload()).status_code == 403
+
+
+def test_where_it_was_met_is_optional(authed):
+    data = payload()
+    del data["context_text"]
+    assert authed.post("/api/study-sessions", json=data).json()["context_text"] == ""
+    assert authed.post("/api/study-sessions", json=payload(context_text="  ")).json()["context_text"] == ""

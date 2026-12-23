@@ -95,6 +95,12 @@ Dark only (`color-scheme: dark`). There is no light theme.
   - **The place lights up for the day.** Dusk until the first answer, a step lighter with each one, fully lit until tomorrow. Going from Today into the warm-up (`.q-stage.day`) must never get darker.
   - **The footer** (`.t-line`) is rank and streak, what comes next, and one thin bar between them. It opens Analytics. The boss battle gets a button there only when it can be fought.
   - **An unfinished warm-up is carried on with** the same day. The number of questions shown is always the number built.
+- Study (`NewSession.tsx`, `NewSession.css`, `draft.ts`) uses Today's stage. It should feel like jotting something down, not filling in a form.
+  - **One line first:** "What did you pick up?" and a large field for the Spanish. Enter opens the rest under it, and that first line never moves.
+  - **Then, in order:** what it means, a sentence of the learner's own, where they came across it (optional; the sentence never is, because it is what comes back as a question). Enter walks down the lines and saves on the last. Activity and minutes share one box at the end, already filled in.
+  - **Spanish and meaning are separate values**, on screen and in the database. A pasted "pan - bread" is split in the order it was written. If the Spanish line reads as English, the form offers to swap the two; it never swaps by itself.
+  - **What is missing is said at the line it is missing from**, one at a time, with the cursor put there.
+  - **The draft survives** leaving the page or reloading. Saving, discarding or signing out clears it.
 - Analytics holds the skill profile (`SkillProfile.tsx`): real bars once a skill has 8 answers. The rank card there gains a `.boss-callout` when a boss battle is open.
 - Settings (`Settings.tsx`), opened from the Settings button next to Sign out (in the rail, or in the top bar on phones), so the main nav stays at five items. The page is a stack of cards:
   - **Practice:** quiz and warm-up length, listening on or off, and the Spanish voice and speed. Voice and speed are saved on the device, the rest on the server.

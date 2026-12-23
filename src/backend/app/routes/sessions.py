@@ -15,15 +15,15 @@ TERM_CATEGORY = "VOCABULARY"
 log = logging.getLogger(__name__)
 
 
-def _add_to_word_bank(conn: sqlite3.Connection, verbs, user_id: int, terms: list[tuple[int, str]], now: str,
+def _add_to_word_bank(conn: sqlite3.Connection, verbs, user_id: int, terms: list[tuple[int, str, str | None]], now: str,
                       words_only: set[str] = frozenset()) -> None:
     """Inside the session's transaction, but in a savepoint: a word-bank bug must never lose the
     session. Anything skipped here is picked up by the startup backfill."""
     conn.execute("SAVEPOINT word_bank")
     try:
-        for concept_id, text in terms:
+        for concept_id, text, meaning in terms:
             bank.ingest_term(conn, verbs, user_id, concept_id, text, now,
-                             keep_phrase=normalize_token(text) not in words_only)
+                             keep_phrase=normalize_token(text) not in words_only, meaning=meaning)
     except Exception:
         conn.execute("ROLLBACK TO word_bank")
         log.exception("could not add terms to the word bank")
@@ -37,9 +37,10 @@ def _hydrate(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[StudySes
     sentences: dict[int, list[str]] = {i: [] for i in ids}
     if ids:
         for r in conn.execute(
-            f"SELECT study_session_id, original_text FROM study_terms WHERE study_session_id IN ({marks}) ORDER BY id", ids
+            f"SELECT study_session_id, original_text, meaning FROM study_terms WHERE study_session_id IN ({marks}) ORDER BY id", ids
         ):
-            terms[r["study_session_id"]].append(r["original_text"])
+            terms[r["study_session_id"]].append(
+                f"{r['original_text']} - {r['meaning']}" if r["meaning"] else r["original_text"])
         for r in conn.execute(
             f"SELECT study_session_id, sentence_text FROM study_sentences WHERE study_session_id IN ({marks}) ORDER BY id", ids
         ):
@@ -71,7 +72,7 @@ def create_study_session(
                 body.duration_minutes, body.context_text, db.utc_timestamp(now),
             ),
         ).lastrowid
-        typed: list[tuple[int, str]] = []
+        typed: list[tuple[int, str, str | None]] = []
         for term in body.terms:
             conn.execute(
                 "INSERT OR IGNORE INTO concepts (language_code, token, category) VALUES (?, ?, ?)",
@@ -82,10 +83,10 @@ def create_study_session(
                 (body.language_code, TERM_CATEGORY, normalize_token(term)),
             ).fetchone()["id"]
             conn.execute(
-                "INSERT INTO study_terms (study_session_id, concept_id, original_text) VALUES (?, ?, ?)",
-                (session_id, concept_id, term),
+                "INSERT INTO study_terms (study_session_id, concept_id, original_text, meaning) VALUES (?, ?, ?, ?)",
+                (session_id, concept_id, term, body.meanings.get(term)),
             )
-            typed.append((concept_id, term))
+            typed.append((concept_id, term, body.meanings.get(term)))
         _add_to_word_bank(conn, request.app.state.verbs, user.id, typed, db.utc_timestamp(now),
                           {normalize_token(w) for w in body.words_only})
         for sentence in body.sentences:

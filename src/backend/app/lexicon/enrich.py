@@ -222,7 +222,8 @@ def preview(conn: sqlite3.Connection, sources: LexiconSources, verbs: VerbData, 
         else:
             status, body = peek(conn, "MYMEMORY", analysis.text)
         phrase_translation = body if status == "ok" else None
-    return {"kind": analysis.kind, "text": analysis.text, "translation": phrase_translation, "words": words,
+    kind = "WORD" if bank.names_a_noun(analysis) else analysis.kind  # what saving it will make
+    return {"kind": kind, "text": analysis.text, "translation": phrase_translation, "words": words,
             "meaning": parsed.meaning, "english_only": False, "english": parsed.english}
 
 

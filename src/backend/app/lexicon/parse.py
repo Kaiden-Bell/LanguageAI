@@ -20,7 +20,7 @@ from .verbs import VerbData
 
 _LABEL = re.compile(
     r"^\s*(?:phrase|word|words|verb|noun|adj(?:ective)?|expression|idiom|slang|term|frase|palabra|verbo|expresi[oó]n)"
-    r"\s*[:\-–—]\s*",
+    r"\s*:\s*",
     re.IGNORECASE,
 )
 # The first of these splits "Spanish <sep> English". A plain hyphen only counts with spaces around it,
@@ -68,7 +68,10 @@ def parse_term(text: str, verbs: VerbData) -> ParsedTerm:
 
     if len(parts) == 2:
         a, b = parts
-        spanish, meaning = (a, b) if _score(a, verbs) >= _score(b, verbs) else (b, a)
+        # The order written wins unless the left side reads as English: "bread" is also a form of brear,
+        # so "pan - bread" can't be settled by which side looks more Spanish.
+        reversed_ = _score(a, verbs) < 0 and _score(b, verbs) > _score(a, verbs)
+        spanish, meaning = (b, a) if reversed_ else (a, b)
     else:
         spanish, meaning = raw, None
 

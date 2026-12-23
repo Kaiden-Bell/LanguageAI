@@ -37,11 +37,14 @@ class StudySessionIn(BaseModel):
     mode: Literal["SELF_STUDY"]
     activity_type: Literal["READING", "LISTENING", "WATCHING", "WRITING", "SPEAKING", "FLASHCARDS", "CLASS", "OTHER"]
     duration_minutes: int = Field(ge=1, le=1440, strict=True)
-    context_text: _text(2000)
+    # Where they came across it. Optional: "" when they didn't say.
+    context_text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
     # A term may carry its own meaning: "te extraño - I miss you". 200 leaves room for both halves.
     terms: list[_text(200)] = Field(min_length=1, max_length=5)
     # Multi-word terms to save as separate words only, without a phrase entry.
     words_only: list[_text(200)] = Field(default_factory=list, max_length=5)
+    # The learner's own meaning for a term, by term. A term listed here is taken as Spanish as written.
+    meanings: dict[_text(200), _text(200)] = Field(default_factory=dict, max_length=5)
     sentences: list[_text(300)] = Field(min_length=1, max_length=3)
 
     @field_validator("context_text")
@@ -60,6 +63,10 @@ class StudySessionIn(BaseModel):
     def _words_only_are_terms(self):
         if not {normalize_token(w) for w in self.words_only} <= {normalize_token(t) for t in self.terms}:
             raise ValueError("words_only must list terms from this session")
+        if not set(self.meanings) <= set(self.terms):
+            raise ValueError("meanings must be for terms from this session")
+        for meaning in self.meanings.values():
+            _no_control_chars(meaning)
         return self
 
     @field_validator("terms")

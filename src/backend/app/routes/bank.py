@@ -94,7 +94,7 @@ def patch_bank_entry(
 @router.get("/lookup")
 def lookup(
     request: Request,
-    term: str = Query(min_length=1, max_length=100),
+    term: str = Query(min_length=1, max_length=200),
     user: CurrentUser = Depends(ready_user),
     conn=Depends(get_db),
 ):

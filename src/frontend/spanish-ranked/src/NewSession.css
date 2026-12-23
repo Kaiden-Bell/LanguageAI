@@ -1,0 +1,158 @@
+/* ---------- study form ---------- */
+
+/* A fixed top: the first line stays where it was typed when the rest opens under it. */
+.stage .s-stage .q-body {
+  margin-block: clamp(0.5rem, 6vh, 4rem) auto;
+}
+
+.s-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.s-stage .q-write {
+  margin-bottom: 0;
+}
+
+.s-big.small {
+  font-size: clamp(1.35rem, 4vw, 1.7rem);
+}
+
+.s-term + .s-term {
+  margin-top: 1.5rem;
+}
+
+.s-stage .t-note {
+  margin-top: 1.25rem;
+}
+
+.s-field {
+  display: block;
+  margin-top: 1.25rem;
+}
+
+.s-field > span,
+.s-field > label {
+  display: block;
+  font-size: 0.95rem;
+  color: var(--ink-2);
+}
+
+.s-field small {
+  font-size: 0.85rem;
+  margin-left: 0.35rem;
+}
+
+.q-write.s-line {
+  font-size: 1.35rem;
+  line-height: 1.4;
+  min-height: 44px;
+  padding: 0.2rem 0 0.3rem;
+  border-bottom-width: 1px;
+}
+
+.q-write.s-line.en {
+  font-family: var(--font-ui);
+  font-size: 1.1rem;
+}
+
+.q-write[aria-invalid='true'] {
+  border-bottom-color: var(--bad);
+}
+
+/* Holds its place, so a lookup arriving late moves nothing. */
+.s-lookup {
+  min-height: 2rem;
+  padding-top: 0.4rem;
+}
+
+.s-lookup .term-chip {
+  font-size: 0.95rem;
+  padding: 0;
+}
+
+.s-problem {
+  margin-top: 0.4rem;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
+.s-problem::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: var(--bad);
+}
+
+.s-rest {
+  animation: s-open 0.35s var(--ease-out);
+}
+
+@keyframes s-open {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.s-stage .s-more,
+.s-problem .linkish {
+  font: 0.95rem/1.4 var(--font-ui);
+  color: var(--ink-2);
+}
+
+.s-box {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 1.25rem;
+  background: var(--field);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.s-box select,
+.s-box input {
+  width: auto;
+  height: 44px;
+  background: none;
+  border: 0;
+}
+
+.s-box label {
+  display: flex;
+  align-items: center;
+  padding-right: 0.9rem;
+  border-left: 1px solid var(--line-strong);
+  color: var(--ink-2);
+}
+
+.s-box input {
+  width: 3.4rem;
+  padding-right: 0.4rem;
+  text-align: right;
+  appearance: textfield;
+}
+
+.s-box input::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.s-stage .error {
+  margin-top: 1rem;
+}
+
+/* The ring goes round the whole half, "min" included. */
+.s-box input:focus {
+  outline: none;
+}
+
+.s-box select:focus,
+.s-box label:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  border-radius: var(--radius);
+}

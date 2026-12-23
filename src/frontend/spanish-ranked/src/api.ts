@@ -324,6 +324,8 @@ export type StudySessionInput = {
   duration_minutes: number
   context_text: string
   terms: string[]
+  /** The learner's own meaning for a term, by term. */
+  meanings?: Record<string, string>
   sentences: string[]
   words_only?: string[]
 }

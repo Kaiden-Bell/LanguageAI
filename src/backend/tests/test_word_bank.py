@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db
-from app.lexicon import cache
+from app.lexicon import bank, cache
 from app.lexicon.analyze import analyze
 from app.lexicon.sources import LexiconSources, SourceUnavailable
 from app.lexicon.verbs import VerbData
@@ -265,8 +265,8 @@ def test_phrase_entry_has_a_translation_and_links_its_words(online):
 
 def test_inflected_noun_redirects_to_its_dictionary_form(online, raw_db):
     log_session(online, ["maletas", "poder", "viajar"])
-    log_session(online, ["las maletas", "comer", "dormir"])
-    phrase = online.get(f"/api/bank/{entry(online, 'las maletas')['id']}").json()
+    log_session(online, ["mis maletas", "comer", "dormir"])
+    phrase = online.get(f"/api/bank/{entry(online, 'mis maletas')['id']}").json()
     assert phrase["breakdown"][1]["lemma"] == "maleta" and phrase["breakdown"][1]["translation"] == "suitcase"
     e = entry(online, "maleta")
     assert e["translation"] == "suitcase" and e["forms_seen"] == ["maletas"]
@@ -381,6 +381,8 @@ from app.lexicon.parse import parse_term  # noqa: E402
     ("extrañan = they miss", "extrañan", "they miss"),
     ("te extraño (I miss you)", "te extraño", "I miss you"),
     ("miss you - te extraño", "te extraño", "miss you"),
+    ("pan - bread", "pan", "bread"),  # "bread" is also a form of brear
+    ("palabra - word", "palabra", "word"),  # not the label "palabra:"
     ("Word: maletas — suitcases", "maletas", "suitcases"),
     ("¿qué tal?", "¿qué tal?", None),
     ("son", "son", None),
@@ -414,6 +416,41 @@ def test_a_word_with_a_meaning_keeps_it_on_the_form(online):
     assert d["forms"][0]["meaning"] == "they miss"
     assert d["user_translation"] is None  # "they miss" is the form, not the infinitive
     assert entry(online, "viajar")["translation"] == "to travel"
+
+
+def _log(client, **extra):
+    body = {"mode": "SELF_STUDY", "activity_type": "LISTENING", "duration_minutes": 10, "context_text": "x",
+            "sentences": ["Uno."], **extra}
+    return client.post("/api/study-sessions", json=body)
+
+
+def test_a_meaning_given_apart_is_never_guessed_at(online):
+    # On one line "once - eleven" reads backwards: once is English, eleven is a form of elevar.
+    r = _log(online, terms=["once", "la lluvia", "te extraño"],
+             meanings={"once": "eleven", "la lluvia": "rain", "te extraño": "I miss you"})
+    assert r.status_code == 201
+    assert r.json()["terms"] == ["once - eleven", "la lluvia - rain", "te extraño - I miss you"]
+    assert entry(online, "once")["translation"] == "eleven"
+    assert entry(online, "lluvia")["translation"] == "rain"  # the word, not the phrase "la lluvia"
+    assert entry(online, "te extraño")["translation"] == "I miss you"
+    heads = {i["headword"] for i in online.get("/api/bank", params={"limit": 200}).json()["items"]}
+    assert not heads & {"elevar", "la lluvia", "eleven", "rain"}
+
+
+def test_a_meaning_must_belong_to_a_term(online):
+    assert _log(online, terms=["pan"], meanings={"queso": "cheese"}).status_code == 422
+    assert _log(online, terms=["pan"], meanings={"pan": " "}).status_code == 422
+
+
+def test_a_reread_keeps_the_meaning_given_apart(settings):
+    client = make_client(settings, sources(enabled=False))
+    assert _log(client, terms=["once"], meanings={"once": "eleven"}).status_code == 201
+    with closing(db.connect(settings.db_path)) as conn:
+        with conn:
+            conn.execute("DELETE FROM bank_entries")
+        assert bank.ingest_missing(conn, client.app.state.verbs) == 1
+        bank.reparse_all(conn, client.app.state.verbs)
+        assert [r[0] for r in conn.execute("SELECT user_translation FROM bank_entries")] == ["eleven"]
 
 
 def test_a_phrase_can_be_saved_as_words_only(online):

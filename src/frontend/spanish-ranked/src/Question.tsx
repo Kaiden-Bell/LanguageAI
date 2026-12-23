@@ -58,7 +58,7 @@ function savedWhen(iso: string): string {
 }
 
 export function SavedCue({ saved }: { saved: NonNullable<ItemPayload['saved']> }) {
-  return <span className="q-saved">You saved this {savedWhen(saved.at)}{'\u00a0'}· {saved.context}</span>
+  return <span className="q-saved">You saved this {savedWhen(saved.at)}{saved.context && `\u00a0· ${saved.context}`}</span>
 }
 
 function Choices({ item, answered, busy, onAnswer }: Pick<Props, 'item' | 'answered' | 'busy' | 'onAnswer'>) {

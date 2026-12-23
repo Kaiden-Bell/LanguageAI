@@ -87,7 +87,7 @@ export default function History({ onStart }: { onStart: () => void }) {
               </span>
               <time dateTime={s.created_at}>{when(s.created_at)}</time>
             </header>
-            <p className="entry-context">{s.context_text}</p>
+            {s.context_text && <p className="entry-context">{s.context_text}</p>}
             <ul className="tags" aria-label="Words and phrases">
               {s.terms.map((t) => <li key={t}>{t}</li>)}
             </ul>

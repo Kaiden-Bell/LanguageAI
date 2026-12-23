@@ -47,7 +47,7 @@ Then turn on **Speaking questions** in Settings and use the microphone check the
 
 ## Using it
 
-1. **Study** opens a self-study log with Speaking selected. Record the activity, duration and what you talked about or studied. Add one word or phrase and a Spanish sentence of your own. You can add up to five terms and three sentences.
+1. **Study** asks what you picked up. Type a Spanish word or phrase and press Enter, then add what it means (optional), a sentence of your own and where you came across it (also optional). Enter moves to the next line, and saves on the last one. Pasting `pan - bread` fills in both the word and its meaning. The activity and minutes start as Speaking, 20 minutes; change them in the box at the end. You can add up to five terms and three sentences. An unfinished entry is kept on your device until you save it, discard it or sign out.
 2. **Words** is your word bank. Search it, open a word to see what the form you met means, its conjugation table, examples and your history with it, and add your own translation. Each term you type in the study form shows a quick lookup as you type.
 3. **History** lists everything you logged. Delete a session logged by mistake: its XP is taken back, and words that only it added leave the word bank. Quiz results stay.
 4. **Quiz** draws from the whole word bank by default. Choose the last 7, 14 or 30 days under **Study period** to practise words you logged during that time first. Logging a new form of a familiar verb brings it back into that period. Older words fill any gaps.

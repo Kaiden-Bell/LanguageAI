@@ -595,7 +595,7 @@ function WordDetail({ id, highlight, onBack, onOpen }: {
               <ul className="recent-list">
                 {entry.sessions.slice(0, 5).map((s) => (
                   <li key={s.id}>
-                    <span className="recent-terms">{s.context_text}</span>
+                    {s.context_text && <span className="recent-terms">{s.context_text}</span>}
                     <span className="recent-when">{when(s.created_at)} · {s.activity_type.toLowerCase()}</span>
                   </li>
                 ))}

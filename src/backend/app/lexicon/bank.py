@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 from .. import db
 from .analyze import TermAnalysis, WordAnalysis, analyze, normalize, tokens
-from .parse import parse_term
+from .parse import ParsedTerm, parse_term
 from .grammar_terms import CORE_TENSES, FUNCTION_GLOSS, PERSONS, TENSES, describe_form
 from .sources import ATTRIBUTION
 from .verbs import VerbData
@@ -90,19 +90,30 @@ def _set_meaning(conn, entry_id: int, meaning: str | None) -> None:
                      (meaning[:200], entry_id))
 
 
+def names_a_noun(analysis: TermAnalysis) -> bool:
+    """"la maleta" is the word maleta, not a phrase to learn. "la extraño" (I miss her) is one."""
+    content = analysis.content_words
+    return (analysis.kind == "PHRASE" and len(content) == 1 and content[0].pos != "VERB"
+            and all(w.is_content or w.surface in _ARTICLES for w in analysis.words))
+
+
 def ingest_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, concept_id: int, text: str,
-                now: str | None = None, *, keep_phrase: bool = True) -> list[int]:
+                now: str | None = None, *, keep_phrase: bool = True, meaning: str | None = None) -> list[int]:
     """Add one logged term to the bank. Returns entry ids.
 
     The typed text is parsed first (parse.py): a label like "phrase:" is dropped, an English meaning
     after a dash becomes the learner's translation, and English words never become entries. A phrase
     gets its own entry plus one per content word; with keep_phrase=False only the words are kept.
+
+    With a meaning, the learner has already said which side is the Spanish, so nothing is guessed.
     """
     now = now or db.utc_timestamp()
-    parsed = parse_term(text, verbs)
+    parsed = ParsedTerm(text, meaning, None) if meaning else parse_term(text, verbs)
     if parsed.is_english:
         return []
     analysis: TermAnalysis = analyze(parsed.spanish, verbs)
+    if meaning and analysis.head and analysis.head.pos == "ENGLISH":
+        analysis.head.pos = None  # "once" is eleven here: they said so
     if not analysis.content_words:
         if analysis.kind == "WORD" and analysis.words and analysis.words[0].pos != "ENGLISH":
             pass  # a single function word the learner chose to study ("pero"): keep it
@@ -120,6 +131,8 @@ def ingest_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, concept
             _set_meaning(conn, entry_id, parsed.meaning)  # the meaning of the dictionary form itself
         return [entry_id]
 
+    noun = names_a_noun(analysis)
+    keep_phrase = keep_phrase and not noun
     ids: list[int] = []
     if keep_phrase:
         phrase_concept = _concept(conn, PHRASE_CATEGORY, analysis.text)
@@ -135,6 +148,8 @@ def ingest_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, concept
         if keep_phrase:
             _link(conn, entry_id, concept_id, "IN_PHRASE")
         ids.append(entry_id)
+    if noun:
+        _set_meaning(conn, ids[0], parsed.meaning)
     return ids
 
 
@@ -149,13 +164,7 @@ def add_manual(conn: sqlite3.Connection, verbs: VerbData, user_id: int, text: st
         return {"text": text, "skipped": "It reads as English, so there is no Spanish to add."}
     newest = conn.execute("SELECT COALESCE(MAX(id), 0) FROM bank_entries WHERE user_id = ?", (user_id,)).fetchone()[0]
     concept_id = _concept(conn, MANUAL_CATEGORY, normalize(parsed.spanish))
-    analysis = analyze(parsed.spanish, verbs)
-    # "la maleta" typed into a list of words is the word maleta, not a phrase to learn.
-    article_noun = (analysis.kind == "PHRASE" and len(analysis.content_words) == 1
-                    and all(w.is_content or w.surface in _ARTICLES for w in analysis.words))
-    ids = ingest_term(conn, verbs, user_id, concept_id, text, now, keep_phrase=not article_noun)
-    if article_noun and ids:
-        _set_meaning(conn, ids[0], parsed.meaning)
+    ids = ingest_term(conn, verbs, user_id, concept_id, text, now)
     if not ids:
         return {"text": text, "skipped": "Only grammar words, so there is nothing to add on its own."}
     row = conn.execute(f"{ENTRY_SELECT} WHERE e.id = ?", (ids[0],)).fetchone()
@@ -189,14 +198,15 @@ def remove_manual(conn: sqlite3.Connection, user_id: int, entry_id: int) -> bool
 def ingest_missing(conn: sqlite3.Connection, verbs: VerbData) -> int:
     """Backfill: every logged term that isn't in the bank yet (terms saved before it existed)."""
     rows = conn.execute(
-        "SELECT ss.user_id, st.concept_id, st.original_text, ss.created_at FROM study_terms st"
+        "SELECT ss.user_id, st.concept_id, st.original_text, st.meaning, ss.created_at FROM study_terms st"
         " JOIN study_sessions ss ON ss.id = st.study_session_id"
         " WHERE NOT EXISTS (SELECT 1 FROM bank_entry_concepts b WHERE b.concept_id = st.concept_id)"
         " ORDER BY st.id"
     ).fetchall()
     with conn:
         for r in rows:
-            ingest_term(conn, verbs, r["user_id"], r["concept_id"], r["original_text"], r["created_at"])
+            ingest_term(conn, verbs, r["user_id"], r["concept_id"], r["original_text"], r["created_at"],
+                        meaning=r["meaning"])
     return len(rows)
 
 
@@ -208,7 +218,7 @@ def reparse_all(conn: sqlite3.Connection, verbs: VerbData) -> int:
     changed = 0
     with conn:
         terms = conn.execute(
-            "SELECT DISTINCT ss.user_id, st.concept_id, st.original_text, ss.created_at FROM study_terms st"
+            "SELECT DISTINCT ss.user_id, st.concept_id, st.original_text, st.meaning, ss.created_at FROM study_terms st"
             " JOIN study_sessions ss ON ss.id = st.study_session_id ORDER BY st.id"
         ).fetchall()
         for t in terms:
@@ -219,7 +229,8 @@ def reparse_all(conn: sqlite3.Connection, verbs: VerbData) -> int:
             old_kinds = {r["id"]: r["kind"] for r in conn.execute(
                 f"SELECT id, kind FROM bank_entries WHERE id IN ({','.join('?' * len(old))})", old)} if old else {}
             conn.execute("DELETE FROM bank_entry_concepts WHERE concept_id = ?", (t["concept_id"],))
-            new = ingest_term(conn, verbs, t["user_id"], t["concept_id"], t["original_text"], t["created_at"])
+            new = ingest_term(conn, verbs, t["user_id"], t["concept_id"], t["original_text"], t["created_at"],
+                              meaning=t["meaning"])
             new_phrase = next((i for i in new if conn.execute(
                 "SELECT kind FROM bank_entries WHERE id = ?", (i,)).fetchone()["kind"] == "PHRASE"), None)
             for entry_id, kind in old_kinds.items():

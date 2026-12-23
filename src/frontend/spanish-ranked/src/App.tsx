@@ -11,6 +11,7 @@ import Login from './Login'
 import NewSession from './NewSession'
 import Scene from './Scene'
 import Boss from './Boss'
+import { clearDraft } from './draft'
 import Settings from './Settings'
 import Toast from './Toast'
 import Today from './Today'
@@ -147,6 +148,7 @@ function App() {
 
   async function logout() {
     await api.logout().catch(() => {})
+    clearDraft()
     signedOut()
     setView('today')
     setNotice(undefined)
@@ -211,6 +213,7 @@ function App() {
   else if (view === 'new')
     body = (
       <NewSession
+        username={user.username}
         firstTerm={firstTerm}
         onSaved={(award) => {
           setNotice(awardMessage(award))
@@ -240,6 +243,7 @@ function App() {
         onMotion={applyMotion}
         onTheme={changeTheme}
         onReset={(message) => {
+          clearDraft()
           go('today')
           setNotice(message)
           changeTheme('alhambra')
