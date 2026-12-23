@@ -205,7 +205,8 @@ def cloze(e: EntryCtx, pool: Pool, rng: random.Random) -> Item | None:
         split = _find(e.headword, word["surface"])
         if not split:
             return None
-        hint = word["lemma"] if word.get("pos") == "VERB" else None
+        # "para llevar": the infinitive is the answer itself, so it can't be the hint.
+        hint = word["lemma"] if word.get("pos") == "VERB" and word["lemma"] != normalize(word["surface"]) else None
         if not hint and not e.translation:
             return None
         before, answer, after = split
