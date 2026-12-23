@@ -276,7 +276,8 @@ def test_inflected_noun_redirects_to_its_dictionary_form(online, raw_db):
     assert sum(i["headword"] == "maleta" for i in online.get("/api/bank").json()["items"]) == 1
 
 
-def test_noun_after_la_is_not_read_as_a_verb(online, raw_db):
+def test_the_dictionary_corrects_a_noun_missing_from_the_everyday_list(online, raw_db, monkeypatch):
+    monkeypatch.setattr("app.lexicon.everyday.RARELY_VERB", frozenset())
     log_session(online, ["la casa", "poder", "viajar"])
     d = online.get(f"/api/bank/{entry(online, 'la casa')['id']}").json()
     assert [w["headword"] for w in d["words"]] == ["casa"]
@@ -516,6 +517,42 @@ def test_a_shared_form_is_read_as_the_verb_people_mean(verbs, form, lemma):
     assert analyze(form, verbs).head.lemma == lemma
 
 
+@pytest.mark.parametrize("text,meaning,verb", [
+    ("tarde", None, None), ("más tarde", None, None), ("las cosas", None, None), ("la casa", None, None),
+    ("trabajo", None, None), ("trabajo", "work", None), ("trabajo", "I work", "trabajar"), ("la casa", "marries her", "casar"),
+    ("yo trabajo", None, "trabajar"), ("trabajo en casa", None, "trabajar"), ("mucho trabajo", None, None),
+    ("te cuento", None, "contar"), ("la cuento", None, "contar"), ("los cuentos", None, None),
+    ("he estado", None, "estar"), ("como", None, None), ("como", "I eat", "comer"),
+    ("es lo justo", None, "ser"),
+])
+def test_a_word_that_could_be_a_verb_is_read_by_what_is_around_it(verbs, text, meaning, verb):
+    assert [w.lemma for w in analyze(text, verbs, meaning).words if w.pos == "VERB"] == ([verb] if verb else [])
+
+
+def test_startup_moves_everyday_words_out_of_the_verbs(settings, monkeypatch):
+    client = make_client(settings, sources(enabled=False))
+    monkeypatch.setattr("app.lexicon.everyday.RARELY_VERB", frozenset())  # as they were read before
+    monkeypatch.setattr("app.lexicon.everyday.OFTEN_VERB", frozenset())
+    add(client, "más tarde", "trabajo", "yo trabajo", "trabajar")
+    client.__exit__(None, None, None)
+    monkeypatch.undo()
+    find = "SELECT e.* FROM bank_entries e JOIN lexemes l ON l.id = e.lexeme_id WHERE l.lemma = ?"
+    with closing(db.connect(settings.db_path)) as conn, conn:
+        conn.execute("UPDATE bank_entries SET misses = 2, box = 1, last_outcome = 'MISS', last_tested_at = '2026-12-01T00:00:00Z',"
+                     " due_at = '2026-12-02T00:00:00Z' WHERE id = ?", (conn.execute(find, ("tardar",)).fetchone()["id"],))
+        conn.execute("INSERT OR IGNORE INTO pending_jobs VALUES ('regroup_forms')")
+    make_client(settings, sources(enabled=False)).__exit__(None, None, None)
+    with closing(db.connect(settings.db_path)) as conn:
+        tarde = conn.execute(find, ("tarde",)).fetchone()
+        assert (tarde["misses"], tarde["box"], tarde["last_outcome"], tarde["due_at"]) == (2, 1, "MISS", "2026-12-02T00:00:00Z")
+        assert conn.execute(find, ("tardar",)).fetchone() is None
+        # "trabajo" is the noun, "yo trabajo" still the verb: each keeps the places it was logged.
+        places = {lemma: {r[0] for r in conn.execute(
+            "SELECT c.token FROM bank_entry_concepts b JOIN concepts c ON c.id = b.concept_id WHERE b.bank_entry_id = ?",
+            (conn.execute(find, (lemma,)).fetchone()["id"],))} for lemma in ("trabajo", "trabajar")}
+        assert places == {"trabajo": {"trabajo"}, "trabajar": {"yo trabajo", "trabajar"}}
+
+
 def test_startup_moves_forms_from_a_rare_verb_to_the_real_one(settings, monkeypatch):
     client = make_client(settings, sources(enabled=False))
     monkeypatch.setattr("app.lexicon.verbs._RARE", frozenset())  # as it was read before
@@ -533,7 +570,7 @@ def test_startup_moves_forms_from_a_rare_verb_to_the_real_one(settings, monkeypa
         conn.execute("INSERT INTO assessments (user_id, language_code, status) VALUES (1, 'es', 'GENERATED')")
         conn.execute("INSERT INTO assessment_items (assessment_id, prompt, expected_criteria_json, bank_entry_id)"
                      " VALUES (last_insert_rowid(), 'x', '{}', ?)", (wrong,))
-        conn.execute("INSERT OR IGNORE INTO pending_jobs VALUES ('regroup_verbs')")
+        conn.execute("INSERT OR IGNORE INTO pending_jobs VALUES ('regroup_forms')")
     client = make_client(settings, sources(enabled=False))
     client.__exit__(None, None, None)
     with closing(db.connect(settings.db_path)) as conn:
@@ -550,7 +587,7 @@ def test_startup_moves_forms_from_a_rare_verb_to_the_real_one(settings, monkeypa
                               " WHERE e.kind = 'PHRASE'").fetchone()[0]
         assert [w["lemma"] for w in json.loads(phrase)["words"]][1] == "ser"
         assert conn.execute("SELECT COUNT(*) FROM pending_jobs").fetchone()[0] == 0
-        assert bank.regroup_verbs(conn, client.app.state.verbs) == 0
+        assert bank.regroup_forms(conn, client.app.state.verbs) == 0
 
 
 # ---------------------------------------------------------------- adding words by hand

@@ -344,8 +344,14 @@ SCHEMA_V12 = "ALTER TABLE study_terms ADD COLUMN meaning TEXT;"
 # "eres" used to be filed under erar, "haciendo" under hacendar. Move what was logged to the right verb.
 SCHEMA_V13 = "INSERT OR IGNORE INTO pending_jobs (name) VALUES ('regroup_verbs');"
 
+# The same repair, now also for everyday words that were read as verbs ("tarde", "cosas"). One job does both.
+SCHEMA_V14 = """
+DELETE FROM pending_jobs WHERE name = 'regroup_verbs';
+INSERT OR IGNORE INTO pending_jobs (name) VALUES ('regroup_forms');
+"""
+
 MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
-              SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13]
+              SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14]
 
 
 def utc_timestamp(moment: datetime | None = None) -> str:

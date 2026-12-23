@@ -52,10 +52,10 @@ def create_app(
                 bank.reparse_all(conn, app.state.verbs)
                 with conn:
                     conn.execute("DELETE FROM pending_jobs WHERE name = 'reparse_word_bank'")
-            if conn.execute("SELECT 1 FROM pending_jobs WHERE name = 'regroup_verbs'").fetchone():
-                bank.regroup_verbs(conn, app.state.verbs)
+            if conn.execute("SELECT 1 FROM pending_jobs WHERE name = 'regroup_forms'").fetchone():
+                bank.regroup_forms(conn, app.state.verbs)
                 with conn:
-                    conn.execute("DELETE FROM pending_jobs WHERE name = 'regroup_verbs'")
+                    conn.execute("DELETE FROM pending_jobs WHERE name = 'regroup_forms'")
             # Terms logged before the word bank existed (or while it failed) are added now.
             bank.ingest_missing(conn, app.state.verbs)
             if app.state.sources.enabled:

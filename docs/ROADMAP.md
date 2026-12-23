@@ -72,6 +72,7 @@ Each entry shows:
   | --- | --- |
   | `analyze.py` | Local analysis |
   | `verbs.py` | Verb tables |
+  | `everyday.py` | Everyday words that are also verb forms (*tarde*, *trabajo*), and when to read them as the word itself |
   | `sources.py` | Web APIs |
   | `cache.py` | Lookup cache |
   | `enrich.py` | Background worker |

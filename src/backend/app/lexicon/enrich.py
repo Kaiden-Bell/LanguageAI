@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .. import db
 from . import bank
-from .analyze import analyze, read_as_noun, tokens
+from .analyze import analyze, tokens
 from .cache import cached, peek
 from .grammar_terms import describe_form
 from .parse import parse_term
@@ -198,8 +198,7 @@ def preview(conn: sqlite3.Connection, sources: LexiconSources, verbs: VerbData, 
     if parsed.is_english:
         return {"kind": "WORD", "text": "", "translation": None, "words": [], "meaning": parsed.meaning,
                 "english_only": True, "english": parsed.english}
-    analysis = analyze(parsed.spanish, verbs)
-    read_as_noun(analysis, meaning or parsed.meaning)
+    analysis = analyze(parsed.spanish, verbs, meaning or parsed.meaning)
 
     def gloss_for(word: str, depth: int = 0) -> str | None:
         fetch = (lambda: sources.wiktionary(word)) if sources.enabled else None

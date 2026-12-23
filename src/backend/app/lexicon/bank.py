@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 from .. import db
-from .analyze import TermAnalysis, WordAnalysis, analyze, cut, normalize, plain, read_as_noun, tokens
+from .analyze import TermAnalysis, WordAnalysis, analyze, cut, normalize, plain, tokens
 from .parse import ParsedTerm, parse_term
 from .grammar_terms import CORE_TENSES, FUNCTION_GLOSS, PERSONS, TENSES, describe_form, FUNCTION_WORDS
 from .sources import ATTRIBUTION
@@ -111,8 +111,7 @@ def ingest_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, concept
     parsed = ParsedTerm(text, meaning, None) if meaning else parse_term(text, verbs)
     if parsed.is_english:
         return []
-    analysis: TermAnalysis = analyze(parsed.spanish, verbs)
-    read_as_noun(analysis, parsed.meaning)
+    analysis: TermAnalysis = analyze(parsed.spanish, verbs, parsed.meaning)
     if meaning and analysis.head and analysis.head.pos == "ENGLISH":
         analysis.head.pos = None  # "once" is eleven here: they said so
     if not analysis.content_words:
@@ -253,53 +252,83 @@ def reparse_all(conn: sqlite3.Connection, verbs: VerbData) -> int:
     return changed
 
 
-def _reread(word: dict, verbs: VerbData) -> dict | None:
-    """A saved reading of a word whose form is now read as another verb, or None if it still stands."""
-    if word.get("pos") != "VERB":
+def _reread(saved: dict, now: WordAnalysis) -> dict | None:
+    """A saved verb reading brought up to date, or None if it still stands."""
+    if saved.get("pos") != "VERB" or saved["lemma"] == now.lemma or saved["lemma"] not in now.alternatives:
         return None
-    head = analyze(word["surface"], verbs).head
-    if head is None or head.pos != "VERB" or word["lemma"] not in head.alternatives:
-        return None
-    return {**word, **head.to_json()}
+    return {**saved, **now.to_json()}
 
 
-def regroup_verbs(conn: sqlite3.Connection, verbs: VerbData) -> int:
-    """One-time repair after rare verbs stopped winning: forms filed under one join the verb they belong to,
-    with their practice history and quiz answers. Returns how many forms moved."""
+def regroup_forms(conn: sqlite3.Connection, verbs: VerbData) -> int:
+    """One-time repair after the reading of shared forms improved ("eres" isn't erar, "tarde" isn't tardar):
+    forms move to the word they belong to, each place they were logged judged on its own. Practice history
+    and quiz answers go along. Returns how many forms moved."""
     if not verbs.available:
         return 0
     moved = 0
     with conn:
         forms = conn.execute(
-            "SELECT f.bank_entry_id, f.form, f.analysis_json, f.first_seen_at, e.kind, e.user_id, e.created_at"
-            " FROM bank_forms f JOIN bank_entries e ON e.id = f.bank_entry_id").fetchall()
+            "SELECT f.bank_entry_id, f.form, f.analysis_json, f.first_seen_at, e.kind, e.user_id, e.created_at,"
+            " e.user_translation FROM bank_forms f JOIN bank_entries e ON e.id = f.bank_entry_id").fetchall()
         for f in forms:
-            entry_id, saved = f["bank_entry_id"], json.loads(f["analysis_json"])
-            this_form = (entry_id, f["form"])
+            entry_id, form, saved = f["bank_entry_id"], f["form"], json.loads(f["analysis_json"])
             if f["kind"] == "PHRASE":
                 words = saved.get("words", [])
-                reread = [_reread(w, verbs) or w for w in words]
+                now = analyze(form, verbs).words
+                reread = [_reread(w, n) or w for w, n in zip(words, now)] if len(words) == len(now) else words
                 if reread != words:
                     conn.execute("UPDATE bank_forms SET analysis_json = ? WHERE bank_entry_id = ? AND form = ?",
-                                 (json.dumps({**saved, "words": reread}, ensure_ascii=False), *this_form))
+                                 (json.dumps({**saved, "words": reread}, ensure_ascii=False), entry_id, form))
                 continue
-            word = _reread(saved, verbs)
-            if word is None:
-                continue
-            target = ensure_word_entry(conn, f["user_id"], ensure_lexeme(conn, word["lemma"], "VERB"), f["created_at"])
-            if target == entry_id:
-                continue
-            _form(conn, target, f["form"], word, f["first_seen_at"])
-            conn.execute("DELETE FROM bank_forms WHERE bank_entry_id = ? AND form = ?", this_form)
-            conn.execute("INSERT OR IGNORE INTO bank_entry_concepts (bank_entry_id, concept_id, role)"
-                         " SELECT ?, concept_id, role FROM bank_entry_concepts WHERE bank_entry_id = ?", (target, entry_id))
-            moved += 1
-            # Emptied, the wrong entry goes. With other forms left it is a verb they did log, and keeps its history.
-            if not conn.execute("SELECT 1 FROM bank_forms WHERE bank_entry_id = ?", (entry_id,)).fetchone():
-                _merge_stats(conn, target, entry_id)
-                conn.execute("UPDATE assessment_items SET bank_entry_id = ? WHERE bank_entry_id = ?", (target, entry_id))
-                conn.execute("DELETE FROM bank_entries WHERE id = ?", (entry_id,))
+            moved += _regroup_word_form(conn, verbs, f, saved)
     return moved
+
+
+def _regroup_word_form(conn, verbs: VerbData, f: sqlite3.Row, saved: dict) -> bool:
+    entry_id, form = f["bank_entry_id"], f["form"]
+    others = {r["form"] for r in conn.execute("SELECT form FROM bank_forms WHERE bank_entry_id = ?", (entry_id,))} - {form}
+    logged = [(r["concept_id"], r["role"], parse_term(r["token"], verbs)) for r in conn.execute(
+        "SELECT b.concept_id, b.role, c.token FROM bank_entry_concepts b JOIN concepts c ON c.id = b.concept_id"
+        " WHERE b.bank_entry_id = ?", (entry_id,))]
+    logged = [(concept, role, p) for concept, role, p in logged if form in tokens(p.spanish)]
+    meaning = saved.get("meaning") or f["user_translation"]
+    going, word = [], None
+    for concept, role, parsed in logged or [(None, None, ParsedTerm(form, None, None))]:
+        reading = next(w for w in analyze(parsed.spanish, verbs, parsed.meaning or meaning).words if w.surface == form)
+        if better := _reread(saved, reading):
+            word = better
+            going.append((concept, role, tokens(parsed.spanish)))
+    if word is None:
+        return False
+
+    target = ensure_word_entry(conn, f["user_id"], ensure_lexeme(conn, word["lemma"], word["pos"]), f["created_at"])
+    if target == entry_id:
+        return False
+    _form(conn, target, form, word, f["first_seen_at"])
+    for concept, role, words in going:
+        if concept is None:
+            continue
+        _link(conn, target, concept, role)
+        if not others & set(words):
+            conn.execute("DELETE FROM bank_entry_concepts WHERE bank_entry_id = ? AND concept_id = ?", (entry_id, concept))
+    if len(going) < len(logged):
+        return True  # also logged somewhere it really is the verb
+    conn.execute("DELETE FROM bank_forms WHERE bank_entry_id = ? AND form = ?", (entry_id, form))
+    if not others:
+        _absorb(conn, target, entry_id)
+    return True
+
+
+def _absorb(conn, target: int, source: int) -> None:
+    """The emptied entry goes, and everything about it lives on in the other."""
+    conn.execute("INSERT OR IGNORE INTO bank_entry_concepts (bank_entry_id, concept_id, role)"
+                 " SELECT ?, concept_id, role FROM bank_entry_concepts WHERE bank_entry_id = ?", (target, source))
+    conn.execute("UPDATE bank_entries SET (box, due_at, last_tested_at, last_outcome) ="
+                 " (SELECT box, due_at, last_tested_at, last_outcome FROM bank_entries WHERE id = ?)"
+                 " WHERE id = ? AND last_tested_at IS NULL", (source, target))
+    _merge_stats(conn, target, source)
+    conn.execute("UPDATE assessment_items SET bank_entry_id = ? WHERE bank_entry_id = ?", (target, source))
+    conn.execute("DELETE FROM bank_entries WHERE id = ?", (source,))
 
 
 def forget_terms(conn: sqlite3.Connection, user_id: int, concept_ids: list[int]) -> int:
