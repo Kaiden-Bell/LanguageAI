@@ -24,14 +24,16 @@ export default function Warmup({ onDone, onStudy, onOpenWord }: { onDone: () => 
 
   if (error)
     return (
-      <div className="error" role="alert">
-        <p>{error.message}</p>
-        <div className="actions">
-          {error.needsStudy && <button className="btn primary" onClick={onStudy}>Start Study Session</button>}
-          <button className="btn ghost" onClick={onDone}>Back to dashboard</button>
+      <div className="t-stage">
+        <div className="q-body" role="alert">
+          <h1 className="q-ask lead">{error.message}</h1>
+          <div className="actions">
+            {error.needsStudy && <button className="btn primary" onClick={onStudy}>Log study</button>}
+            <button className="btn" onClick={onDone}>Back to Today</button>
+          </div>
         </div>
       </div>
     )
-  if (!quiz) return <p className="status">Building your warm-up…</p>
+  if (!quiz) return <div className="t-stage"><p className="q-body t-wait" role="status">Building your warm-up…</p></div>
   return <QuizRunner quiz={quiz} onChange={setQuiz} onDone={onDone} onOpenWord={onOpenWord} title="Warm-up" />
 }

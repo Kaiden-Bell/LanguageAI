@@ -29,6 +29,12 @@ def _weighted_score(outcomes: list[str]) -> float | None:
     return sum(w * VALUE[o] for w, o in zip(weights, outcomes)) / sum(weights)
 
 
+def area_of(skill: str) -> str | None:
+    if skill == "GRAMMAR":
+        return "GRAMMAR"
+    return "VOCABULARY" if skill in ("VOCABULARY", "COMPREHENSION") else None
+
+
 def _summary(key: str, label: str, outcomes: list[str]) -> dict:
     recent, before = outcomes[:WINDOW], outcomes[WINDOW:WINDOW * 2]
     assessed = len(recent) >= MIN_ANSWERS
@@ -54,7 +60,7 @@ def profile(conn: sqlite3.Connection, user_id: int, *, before_evidence_id: int |
     tenses, words = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
     for r in rows:
         by_modality[r["modality"]].append(r["outcome"])
-        area = "GRAMMAR" if r["skill"] == "GRAMMAR" else "VOCABULARY" if r["skill"] in ("VOCABULARY", "COMPREHENSION") else None
+        area = area_of(r["skill"])
         if area:
             by_area[area].append(r["outcome"])
         key = json.loads(r["answer_json"]) if r["answer_json"] else {}
@@ -78,3 +84,35 @@ def profile(conn: sqlite3.Connection, user_id: int, *, before_evidence_id: int |
         areas.append(s)
     return {"skills": [_summary(k, label, by_modality[k]) for k, label in SKILLS], "areas": areas,
             "min_answers": MIN_ANSWERS}
+
+
+TRAIL = 12  # answers before a quiz that its recap draws, so its own have something to be compared with
+
+
+def replay(conn: sqlite3.Connection, user_id: int, first_evidence_id: int, last_evidence_id: int) -> dict[str, dict]:
+    """How each score moved through one quiz's answers, by skill or area key.
+
+    trail: the score after each of the last answers before it. steps: after each answer in it.
+    """
+    answers = defaultdict(list)
+    for r in conn.execute(
+        "SELECT ce.id, ce.outcome, ce.modality, i.skill, i.id AS item_id"
+        " FROM concept_evidence ce JOIN assessment_items i ON i.id = ce.assessment_item_id"
+        " JOIN assessments a ON a.id = i.assessment_id"
+        " WHERE a.user_id = ? AND ce.evidence_type = 'ASSESSMENT' AND ce.id <= ? ORDER BY ce.id",
+        (user_id, last_evidence_id),
+    ):
+        for key in filter(None, (r["modality"], area_of(r["skill"]))):
+            answers[key].append(r)
+
+    out = {}
+    for key, rows in answers.items():
+        start = next((i for i, r in enumerate(rows) if r["id"] >= first_evidence_id), len(rows))
+        scores = {n: _summary(key, "", [r["outcome"] for r in reversed(rows[:n])])["score"]
+                  for n in range(max(1, start - TRAIL + 1), len(rows) + 1)}
+        out[key] = {
+            "trail": [s for n, s in scores.items() if n <= start and s is not None],
+            "steps": [{"item_id": r["item_id"], "outcome": r["outcome"], "score": scores[n]}
+                      for n, r in enumerate(rows[start:], start + 1)],
+        }
+    return out

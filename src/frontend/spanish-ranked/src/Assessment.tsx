@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, type Assessment as AssessmentData, type AssessmentSummary, type Outcome, type QuizFocus, type QuizPeriodDays } from './api'
-import { OUTCOME_LABEL, SKILL_LABEL } from './labels'
-import ProgressRecap from './ProgressRecap'
+import { useEffect, useState, type ReactNode } from 'react'
+import { api, ApiError, type Assessment as AssessmentData, type AssessmentSummary, type QuizFocus, type QuizPeriodDays } from './api'
+import { smoothly } from './motion'
 import Question from './Question'
+import QuestionHeader from './QuestionHeader'
 import { recordingSupported } from './recorder'
+import Results from './Results'
 import { useSpanishVoice } from './speech'
-import { SpeechResultView } from './Speaking'
+import './Assessment.css'
 
 const FOCUS: { value: QuizFocus; label: string; hint: string }[] = [
   { value: 'MIXED', label: 'Mixed', hint: 'Meanings, conjugations, sentences and listening' },
@@ -22,18 +23,15 @@ const FOCUS: { value: QuizFocus; label: string; hint: string }[] = [
  * browser that can record. */
 type SpeakingAvailability = 'off' | 'down' | 'no-mic' | 'ok'
 
-function OutcomePill({ outcome }: { outcome: Outcome }) {
-  return <span className={`outcome ${outcome.toLowerCase()}`}>{OUTCOME_LABEL[outcome]}</span>
-}
-
-function awardLine(quiz: AssessmentData) {
+/** Why the XP is less than expected, if it is. */
+function xpNote(quiz: AssessmentData): string | null {
   const award = quiz.award
   if (!award) return null
-  if (award.awarded_xp > 0) return <>+{award.awarded_xp} XP{award.capped && ' (today’s limit reached)'}</>
-  if (award.base_xp === 0 && (quiz.correct ?? 0) > 0) {
-    return quiz.kind === 'WARMUP' ? 'Only the first warm-up of the day earns XP. It still counts toward your streak.' : 'This repeated a quiz you already took, so it earned no XP.'
+  if (award.capped) return 'Daily limit reached'
+  if (award.awarded_xp === 0 && award.base_xp === 0 && (quiz.correct ?? 0) > 0) {
+    return quiz.kind === 'WARMUP' ? 'Only the day’s first warm-up earns XP' : 'You already earned XP for this quiz'
   }
-  return award.capped ? 'You have reached today’s XP limit for this.' : 'No XP this time.'
+  return null
 }
 
 type RunnerProps = {
@@ -44,23 +42,38 @@ type RunnerProps = {
   onOpenWord?: (entryId: number) => void
   onThemes?: () => void
   title?: string
+  /** Shown above the results. */
+  lead?: ReactNode
+  /** On the home screen: the open question sits in the page, and going on from it takes over the window. */
+  home?: { top: ReactNode; line: ReactNode }
 }
 
 /** Answers one question at a time: code-checked questions show their result straight away. */
-export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThemes, title = 'Quiz' }: RunnerProps) {
-  const { speak } = useSpanishVoice()
+export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThemes, title = 'Quiz', lead, home }: RunnerProps) {
+  const { speak, available } = useSpanishVoice()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState<number | null>(null) // item whose feedback is showing
-  const nextRef = useRef<HTMLButtonElement>(null)
+  const [atHome, setAtHome] = useState(!!home)
+  const [fresh] = useState(quiz.status !== 'GRADED')
 
   const total = quiz.items.length
   const pendingIndex = quiz.items.findIndex((i) => i.response_text === null)
   const shown = reviewing !== null ? quiz.items.find((i) => i.id === reviewing) : null
 
+  const current = shown ?? (quiz.status === 'GENERATED' ? quiz.items[pendingIndex] : undefined)
+
+  // The scene sits outside this component, so how lit it is travels as a CSS variable on the root.
+  const staged = !!current || quiz.status === 'GRADED'
+  const lit = quiz.items.filter((i) => i.response_text !== null).length / total
   useEffect(() => {
-    if (shown) nextRef.current?.focus()
-  }, [shown])
+    if (!staged) return
+    const root = document.documentElement
+    root.style.setProperty('--lit', String(lit))
+    return () => {
+      root.style.removeProperty('--lit')
+    }
+  }, [staged, lit])
 
   // Graded in the background: check back while this screen is open. The app shell also announces it.
   const grading = quiz.status === 'SUBMITTED' && quiz.grading
@@ -68,7 +81,7 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
     if (!grading) return
     const controller = new AbortController()
     const timer = setInterval(() => {
-      api.getAssessment(quiz.id, controller.signal).then((q) => !q.grading && onChange(q)).catch(() => {})
+      api.getAssessment(quiz.id, controller.signal).then((q) => !q.grading && smoothly(() => onChange(q))).catch(() => {})
     }, 3000)
     return () => {
       clearInterval(timer)
@@ -82,8 +95,11 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
     setError(null)
     try {
       const updated = await call(item.id)
-      onChange(updated)
-      if (review && (updated.status === 'GENERATED' || item.item_type !== 'WRITE')) setReviewing(item.id)
+      if (review && (updated.status === 'GENERATED' || item.item_type !== 'WRITE')) {
+        onChange(updated)
+        setReviewing(item.id)
+      } else if (updated.status === 'GENERATED') onChange(updated)
+      else smoothly(() => onChange(updated))
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) onChange(await api.getAssessment(quiz.id).catch(() => quiz))
       // A recording that couldn't be scored (silence, service down) leaves the question open to try again.
@@ -107,155 +123,78 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
     setBusy(false)
   }
 
-  const errorBox = error && <p className="error" role="alert">{error}</p>
-
-  // ---------- feedback for the question just answered ----------
-  if (shown) {
-    const last = pendingIndex === -1
-    return (
-      <>
-        <header className="page-head">
-          <p className="q-progress num">Question {quiz.items.indexOf(shown) + 1} of {total}</p>
-        </header>
-        <section className={`card q-card q-result ${shown.outcome?.toLowerCase() ?? 'saved'}`} aria-live="polite">
-          <p className="q-prompt">{shown.prompt}</p>
-          {shown.outcome ? <OutcomePill outcome={shown.outcome} /> : <span className="outcome partial">Saved</span>}
-          {shown.payload.input === 'audio' ? (
-            <SpeechResultView item={shown} speak={speak} />
-          ) : (
-            <p className="q-your">You answered: <span lang="es">{shown.response_text}</span></p>
-          )}
-          {shown.feedback !== 'Correct.' && (
-            <p className="quiz-feedback">{shown.feedback ?? 'Your sentence is graded when you finish the quiz.'}</p>
-          )}
-          <div className="actions">
-            <button ref={nextRef} className="btn primary" onClick={() => setReviewing(null)}>
-              {last ? 'See results' : 'Next question'}
-            </button>
-            {shown.entry_id && onOpenWord && shown.outcome && shown.outcome !== 'HIT' && (
-              <button className="btn ghost" onClick={() => onOpenWord(shown.entry_id!)}>Open the word</button>
-            )}
-          </div>
-        </section>
-      </>
+  // ---------- one question, before and after its answer ----------
+  if (current) {
+    const position = quiz.items.indexOf(current)
+    const run = position - quiz.items.slice(0, position + 1).findLastIndex((i) => i.outcome !== 'HIT')
+    // Boss battles and warm-ups can be picked up again.
+    const losesPlace = quiz.kind === 'QUICK' && lit > 0 && lit < 1
+    const next = () => {
+      const update = () => {
+        setReviewing(null)
+        setAtHome(false)
+      }
+      if (atHome || pendingIndex === -1) smoothly(update)
+      else update()
+    }
+    const question = (
+      <Question key={current.id} item={current} answered={!!shown} run={run} last={pendingIndex === -1} busy={busy} error={error}
+        speak={speak} onAnswer={answer} onRecord={record} onSkip={skip} onNext={next} calm={atHome}
+        note={atHome ? `${position > 0 ? 'Back to today’s warm-up' : 'Today’s warm-up'}, question ${position + 1} of ${total}` : undefined} />
     )
-  }
-
-  // ---------- answering ----------
-  if (quiz.status === 'GENERATED' && pendingIndex >= 0) {
-    const item = quiz.items[pendingIndex]
+    if (home && atHome) return <div className="t-stage">{home.top}{question}{home.line}</div>
     return (
-      <>
-        <header className="page-head">
-          <p className="q-progress num">
-            {title} · Question {pendingIndex + 1} of {total}
-            <span className="q-skill">
-              {item.stage ? `${item.stage.charAt(0) + item.stage.slice(1).toLowerCase()} stage` : SKILL_LABEL[item.skill] ?? item.skill}
-            </span>
-          </p>
-          <div className="q-steps" aria-hidden="true">
-            {quiz.items.map((i, k) => (
-              <span key={i.id} className={`q-step ${i.outcome?.toLowerCase() ?? (i.response_text !== null ? 'saved' : k === pendingIndex ? 'now' : '')}`} />
-            ))}
-          </div>
-        </header>
-        <section className="card q-card">
-          <Question key={item.id} item={item} busy={busy} speak={speak} onAnswer={answer} onRecord={record} onSkip={skip} />
-          {errorBox}
-        </section>
-      </>
+      <div className={home ? 'q-stage day' : 'q-stage'}>
+        <QuestionHeader title={title} items={quiz.items} current={current} answered={!!shown} confirmLeave={losesPlace} onLeave={onDone} />
+        {question}
+      </div>
     )
   }
 
   // ---------- answers saved, the model is grading them in the background ----------
   if (grading) {
     return (
-      <>
-        <header className="page-head">
-          <h1>Grading in the background</h1>
-          <p className="lede">
-            The local model is reading your {quiz.items.filter((i) => i.item_type === 'WRITE').length === 1 ? 'sentence' : 'sentences'}.
-            You can keep using the app; you’ll get a notice when the results are ready.
-          </p>
-        </header>
-        <p className="status grading-wait" role="status"><span className="pulse" aria-hidden="true" />Grading…</p>
-        <div className="actions">
-          <button className="btn primary" onClick={onDone}>Back to dashboard</button>
-          {onAgain && <button className="btn" onClick={onAgain}>Start another quiz</button>}
+      <div className="t-stage">
+        <div className="q-body">
+          <h1 className="q-ask lead">Grading your {quiz.items.filter((i) => i.item_type === 'WRITE').length === 1 ? 'sentence' : 'sentences'}</h1>
+          <p className="t-note">This can take a minute. Go on with something else, and you’ll get a notice when the results are ready.</p>
+          <p className="t-note grading-wait" role="status"><span className="pulse" aria-hidden="true" />Reading what you wrote…</p>
+          <div className="actions">
+            <button className="btn primary" onClick={onDone}>Back to Today</button>
+            {onAgain && <button className="btn" onClick={onAgain}>Start another quiz</button>}
+          </div>
         </div>
-      </>
+      </div>
     )
   }
 
   // ---------- answers saved, grading failed (the model was down) ----------
   if (quiz.status === 'SUBMITTED') {
     return (
-      <>
-        <header className="page-head">
-          <h1>{busy ? 'Grading your answers…' : 'Grading is pending'}</h1>
-          <p className="lede">
-            {busy ? 'The local model is reading your sentences.' : 'Your answers are saved. No XP is awarded until the quiz has been graded.'}
+      <div className="t-stage">
+        <div className="q-body">
+          <h1 className="q-ask lead">{busy ? 'Grading your answers…' : 'Your answers are saved, but not graded yet'}</h1>
+          <p className="t-note">
+            {busy ? 'The local model is reading your sentences.' : 'You get the XP once the quiz has been graded.'}
           </p>
-        </header>
-        {!busy && (
-          <>
-            {quiz.grading_error && <p className="error" role="alert">{quiz.grading_error}</p>}
-            <div className="actions">
-              <button className="btn primary" onClick={retry}>Try grading again</button>
-              <button className="btn ghost" onClick={onDone}>Back to dashboard</button>
-            </div>
-          </>
-        )}
-        {errorBox}
-      </>
+          {!busy && (
+            <>
+              {quiz.grading_error && <p className="error" role="alert">{quiz.grading_error}</p>}
+              <div className="actions">
+                <button className="btn primary" onClick={retry}>Try grading again</button>
+                <button className="btn" onClick={onDone}>Back to Today</button>
+              </div>
+            </>
+          )}
+          {error && <p className="error" role="alert">{error}</p>}
+        </div>
+      </div>
     )
   }
 
-  // ---------- results ----------
   return (
-    <>
-      <header className="page-head">
-        <h1>{quiz.correct} of {total} correct</h1>
-        <p className="lede num">{awardLine(quiz)}</p>
-      </header>
-      {quiz.progress && <ProgressRecap progress={quiz.progress} onThemes={onThemes} />}
-      {quiz.grammar_hints_unavailable && (
-        <p className="notice" role="status">The grammar checker was unavailable, so your sentences were graded without its hints.</p>
-      )}
-      <ol className="quiz-list">
-        {quiz.items.map((item) => (
-          <li className="card quiz-item" key={item.id}>
-            <div className="quiz-item-head">
-              <span className="cap">{SKILL_LABEL[item.skill] ?? item.skill}</span>
-              {item.outcome && <OutcomePill outcome={item.outcome} />}
-            </div>
-            <p className="quiz-prompt">{item.prompt}</p>
-            {item.payload.spanish && <p className="q-spanish small" lang="es">{item.payload.spanish}</p>}
-            {item.payload.cloze && (
-              <p className="q-spanish small" lang="es">{item.payload.cloze.before}<span className="gap">___</span>{item.payload.cloze.after}</p>
-            )}
-            {item.payload.input === 'audio' ? (
-              <>
-                <p className="q-spanish small" lang="es">{item.payload.text}</p>
-                <SpeechResultView item={item} speak={speak} />
-              </>
-            ) : (
-              <blockquote className="quiz-answer" lang="es">{item.response_text}</blockquote>
-            )}
-            {item.feedback && item.feedback !== 'Correct.' && <p className="quiz-feedback">{item.feedback}</p>}
-            {item.entry_id && onOpenWord && (
-              <button className="linkish small" onClick={() => onOpenWord(item.entry_id!)}>
-                Open <span lang="es">{item.concepts[0]}</span> in Words
-              </button>
-            )}
-          </li>
-        ))}
-      </ol>
-      <div className="actions">
-        <button className="btn primary" onClick={onDone}>Back to dashboard</button>
-        {onAgain && <button className="btn" onClick={onAgain}>Another quiz</button>}
-      </div>
-    </>
+    <Results quiz={quiz} fresh={fresh} title={title} xpNote={xpNote(quiz)} lead={lead} canListen={available} speak={speak}
+      onDone={onDone} onAgain={onAgain} onOpenWord={onOpenWord} onThemes={onThemes} />
   )
 }
 
@@ -284,15 +223,15 @@ function RecentQuizzes({ onOpen }: { onOpen: (id: number) => void }) {
   if (!items || items.length === 0) return null
   return (
     <section className="recent-quizzes" aria-labelledby="rq">
-      <h2 id="rq" className="sub">Recent quizzes</h2>
-      <ul className="quiz-history">
+      <h2 id="rq">Recent quizzes</h2>
+      <ul>
         {items.map((q) => (
           <li key={q.id}>
-            <button className="bank-row quiz-row" onClick={() => onOpen(q.id)}>
-              <span className="bank-head">{KIND_LABEL[q.kind] ?? 'Quiz'}</span>
-              <span className="bank-meta">{when(q.created_at)}</span>
-              <span className={`strength ${q.status === 'GRADED' ? '' : 'weak'}`}>
-                {q.status === 'GRADED' ? `${q.correct} of ${q.total}` : 'Grading or needs a retry'}
+            <button onClick={() => onOpen(q.id)}>
+              <span>{KIND_LABEL[q.kind] ?? 'Quiz'}</span>
+              <span className="rq-when num">{when(q.created_at)}</span>
+              <span className="rq-score num">
+                {q.status === 'GRADED' ? `${q.correct} of ${q.total} right` : 'Not graded yet'}
               </span>
             </button>
           </li>
@@ -311,11 +250,14 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; needsStudy?: boolean } | null>(null)
   const [speaking, setSpeaking] = useState<SpeakingAvailability>('off')
+  const [outage, setOutage] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     Promise.all([api.settings(controller.signal), api.systemStatus(controller.signal)])
       .then(([prefs, status]) => {
+        if (status.model !== 'ok') setOutage('The local language model is not reachable, so quizzes skip free sentences and sentence practice is unavailable.')
+        else if (status.languagetool !== 'ok') setOutage('The grammar checker is offline. Free sentences are graded without its hints.')
         if (!prefs.speaking) setSpeaking('off')
         else if (!recordingSupported()) setSpeaking('no-mic')
         else setSpeaking(status.speech === 'ok' ? 'ok' : 'down')
@@ -327,7 +269,8 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
   async function open(id: number) {
     setLoading(true)
     try {
-      setQuiz(await api.getAssessment(id))
+      const opened = await api.getAssessment(id)
+      smoothly(() => setQuiz(opened))
       window.scrollTo({ top: 0 })
     } catch (err) {
       setError({ message: err instanceof ApiError ? err.message : 'Could not open that quiz.' })
@@ -375,10 +318,10 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
     <>
       <header className="page-head">
         <h1>Quiz</h1>
-        <p className="lede">Practise words from your word bank. Words you miss come back sooner.</p>
+        <p className="lede">Practise words from your notebook. Words you miss come back sooner.</p>
       </header>
-      <div className="form">
-        <div className="row2 quiz-options">
+      <div className="quiz-setup">
+        <div className="row2">
           <div className="field">
             <label htmlFor="quiz-focus">Practise</label>
             <select id="quiz-focus" value={focus} onChange={(e) => setFocus(e.target.value as QuizFocus)} aria-describedby="focus-hint">
@@ -400,6 +343,7 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
             </small>
           </div>
         </div>
+        {outage && <p className="hint">{outage}</p>}
         {speaking === 'down' && (
           <p className="hint">Speaking is on, but the speech service isn’t running on the server, so quizzes skip speaking questions for now.</p>
         )}
@@ -417,7 +361,7 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
             <p>{error.message}</p>
             {error.needsStudy && (
               <div className="actions">
-                <button className="btn primary" onClick={onStudy}>Start Study Session</button>
+                <button className="btn primary" onClick={onStudy}>Log study</button>
               </div>
             )}
           </div>

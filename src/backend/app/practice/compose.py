@@ -15,7 +15,7 @@ from .. import db, rules
 from ..lexicon.verbs import VerbData
 from .context import EntryCtx, load_entries
 from .select import pick
-from .templates import BUILDERS, LISTENING_TYPES, MODALITY, SPEAKING_TYPES, Item, Pool
+from .templates import BUILDERS, LISTENING_TYPES, MODALITY, SPEAKING_TYPES, Item, Pool, cloze
 
 FOCUS_TYPES: dict[str, set[str]] = {
     "MIXED": set(BUILDERS),
@@ -28,6 +28,7 @@ FOCUS_TYPES: dict[str, set[str]] = {
     "SPEAKING": set(SPEAKING_TYPES),
 }
 MIN_ITEMS = 3
+MIN_WARMUP_ITEMS = 1  # the first word ever saved already gets a rehearsal
 
 
 class NotEnoughMaterial(Exception):
@@ -64,10 +65,20 @@ def _candidate_passes(entries: list[EntryCtx], now: datetime, n: int, rng: rando
         yield candidates, False
 
 
+def own_sentence(entries: list[EntryCtx], now: datetime, rng: random.Random) -> Item | None:
+    """A gap in a sentence the learner saved, on the word most in need of review."""
+    pool = Pool(entries)
+    for entry in pick(entries, now, len(entries), rng):
+        if item := cloze(entry, pool, rng, own=True):
+            return item
+    return None
+
+
 def choose_items(entries, *, n: int, focus: str, listening: bool, allow_write: bool, now: datetime,
                  rng: random.Random, only: set[str] | None = None,
-                 speaking: bool = False, period_days: int | None = None) -> list[Item]:
-    """speaking: questions answered by recording. Off unless the caller knows the learner turned it on
+                 speaking: bool = False, period_days: int | None = None, first: Item | None = None) -> list[Item]:
+    """first: a question already chosen to open with, counted in n.
+    speaking: questions answered by recording. Off unless the caller knows the learner turned it on
     and the speech service is up."""
     allowed = set(only) if only else set(FOCUS_TYPES[focus])
     if not listening:
@@ -85,6 +96,12 @@ def choose_items(entries, *, n: int, focus: str, listening: bool, allow_write: b
     pool = Pool(entries)
     used, by_modality, items, previous = Counter(), Counter(), [], None
     asked: set[int] = set()
+    if first:
+        items.append(first)
+        asked.add(first.entry.id)
+        used[first.item_type] += 1
+        by_modality[first.modality] += 1
+        previous = first.item_type
     # First pass keeps the quiz varied; the second lets entries that only fit an already-used type in,
     # so a small bank isn't turned away. An entry gets at most one question: no padding.
     for candidates, strict in _candidate_passes(entries, now, n, rng, period_days):
@@ -148,8 +165,9 @@ def compose(conn: sqlite3.Connection, verbs: VerbData, user_id: int, *, kind: st
     entries = load_entries(conn, verbs, user_id)
     items = choose_items(entries, n=n, focus=focus, listening=listening,
                          allow_write=model_ok and kind == "QUICK", now=now, rng=rng, speaking=speaking,
-                         period_days=period_days)
-    if len(items) < min(MIN_ITEMS, n):
+                         period_days=period_days,
+                         first=own_sentence(entries, now, rng) if kind == "WARMUP" else None)
+    if len(items) < (MIN_WARMUP_ITEMS if kind == "WARMUP" else min(MIN_ITEMS, n)):
         if not entries:
             raise NotEnoughMaterial("Log a study session first: quizzes are built from the words you have studied.")
         raise NotEnoughMaterial(

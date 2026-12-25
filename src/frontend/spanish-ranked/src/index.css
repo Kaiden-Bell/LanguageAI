@@ -2,12 +2,11 @@
 :root {
   color-scheme: dark;
   --bg: #11140f;
-  --rail-bg: #0e110c;
+  --bar-bg: #0e110c;
   --surface: #181c14;
   --field: #151911;
   --hover: rgba(236, 230, 214, 0.06);
   --selected: rgba(169, 174, 110, 0.14);
-  --nav-active: #5a6038;
   --ink: #ece6d6;
   --ink-2: #bdb9a8;
   --ink-3: #8f8d7e;
@@ -17,13 +16,15 @@
   --accent-hover: #bcc17f;
   --accent-ink: #12150e;
   --track: rgba(236, 230, 214, 0.1);
+  /* Kept for Spanish the learner recalled, so the colour comes to mean "I know this". */
+  --lamp: #f0be68;
   --good: #a9ae6e;
   --bad: #e0a08a;
   --font-display: 'Libre Caslon Text', Georgia, serif;
   --font-ui: 'Albert Sans', system-ui, sans-serif;
   --radius: 6px;
   --radius-card: 10px;
-  --rail: 15.5rem;
+  --bar: 3.75rem;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -49,10 +50,9 @@
 :root[data-theme='tonanes'],
 .theme-preview[data-theme='tonanes'] {
   --bg: #0f1418;
-  --rail-bg: #0c1014;
+  --bar-bg: #0c1014;
   --surface: #151c21;
   --field: #121820;
-  --nav-active: #33545a;
   --ink: #e6eae8;
   --ink-2: #b4bdbe;
   --ink-3: #87928f;
@@ -65,10 +65,9 @@
 :root[data-theme='salamanca'],
 .theme-preview[data-theme='salamanca'] {
   --bg: #16120d;
-  --rail-bg: #120f0a;
+  --bar-bg: #120f0a;
   --surface: #1e1812;
   --field: #19140e;
-  --nav-active: #6b4f2a;
   --ink: #f0e6d4;
   --ink-2: #c7b99f;
   --ink-3: #998b73;
@@ -81,10 +80,9 @@
 :root[data-theme='cantabria'],
 .theme-preview[data-theme='cantabria'] {
   --bg: #0e1512;
-  --rail-bg: #0b110e;
+  --bar-bg: #0b110e;
   --surface: #141d18;
   --field: #111914;
-  --nav-active: #355c44;
   --ink: #e4ece4;
   --ink-2: #b2c0b4;
   --ink-3: #849487;
@@ -97,14 +95,14 @@
 :root[data-theme='sevilla'],
 .theme-preview[data-theme='sevilla'] {
   --bg: #17110c;
-  --rail-bg: #120d09;
+  --bar-bg: #120d09;
   --surface: #1f1710;
   --field: #1a130d;
-  --nav-active: #7a5a22;
   --ink: #f3e7d3;
   --ink-2: #cdb998;
   --ink-3: #9e8b6d;
   --accent: #e0b354;
+  --lamp: #ffe2ae; /* paler, to stay apart from this theme's gold controls */
   --accent-hover: #ecc46c;
   --accent-ink: #1b1206;
   --bad: #e8907a;
@@ -113,10 +111,9 @@
 :root[data-theme='medianoche'],
 .theme-preview[data-theme='medianoche'] {
   --bg: #0c0f19;
-  --rail-bg: #090c14;
+  --bar-bg: #090c14;
   --surface: #121726;
   --field: #0f1320;
-  --nav-active: #3d4580;
   --ink: #e7e8f0;
   --ink-2: #b3b7c9;
   --ink-3: #878ca2;
@@ -216,7 +213,22 @@ button {
   justify-content: center;
   gap: 0.5rem;
   min-height: 44px;
-  transition: background-color 0.18s, border-color 0.18s, color 0.18s;
+  transition: background-color 0.18s, border-color 0.18s, color 0.18s, transform 0.12s var(--ease-out);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+button {
+  position: relative;
+}
+
+/* A pressed button shrinks away from its own edges. This keeps them clickable, or a press there never lands. */
+:where(button:active:not(:disabled))::before {
+  content: '';
+  position: absolute;
+  inset: -2%;
 }
 
 .btn:hover:not(:disabled) {

@@ -1,32 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
+import './Question.css'
+import './Results.css'
 import { api, QUIZ_GRADING_EVENT, setCsrfToken, setSignedOutHandler, type Award, type GradedNotice, type Theme, type User } from './api'
-import Analytics from './Analytics'
 import Assessment from './Assessment'
-import Dashboard from './Dashboard'
+import Bar, { type View } from './Bar'
 import ChangePassword from './ChangePassword'
-import History from './History'
 import Login from './Login'
 import NewSession from './NewSession'
+import Notebook from './Notebook'
 import Scene from './Scene'
 import Boss from './Boss'
+import Progress from './Progress'
+import { clearDraft } from './draft'
 import Settings from './Settings'
 import Toast from './Toast'
+import Today from './Today'
 import Warmup from './Warmup'
-import WordBank from './WordBank'
-
-type View = 'dashboard' | 'analytics' | 'history' | 'new' | 'quiz' | 'words' | 'warmup' | 'boss' | 'settings'
-
-const NAV: { view: View; label: string }[] = [
-  { view: 'dashboard', label: 'Dashboard' },
-  { view: 'new', label: 'Study' },
-  { view: 'quiz', label: 'Quiz' },
-  { view: 'words', label: 'Words' },
-  { view: 'history', label: 'History' },
-]
-
-/** Pages without their own nav item, and the item to mark as current while they are open. */
-const NAV_PARENT: Partial<Record<View, View>> = { analytics: 'dashboard' }
 
 const KIND_LABEL: Record<GradedNotice['kind'], string> = { QUICK: 'Quiz', WARMUP: 'Warm-up', BOSS: 'Boss battle' }
 const POLL_MS = 5000
@@ -107,8 +97,10 @@ function App() {
   // undefined = still checking for an existing session, null = signed out.
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [unreachable, setUnreachable] = useState(false)
-  const [view, setView] = useState<View>('dashboard')
+  const [view, setView] = useState<View>('today')
   const [notice, setNotice] = useState<string>()
+  const [visit, setVisit] = useState(0) // choosing the open place again starts it afresh
+  const [firstTerm, setFirstTerm] = useState<string>()
   const [wordId, setWordId] = useState<number | null>(null)
   const [quizId, setQuizId] = useState<number | null>(null)
   const [toast, setToast] = useState<GradedNotice | null>(null)
@@ -144,23 +136,31 @@ function App() {
 
   async function logout() {
     await api.logout().catch(() => {})
+    clearDraft()
     signedOut()
-    setView('dashboard')
+    setView('today')
     setNotice(undefined)
     setToast(null)
   }
 
   const openWord = (id: number) => {
-    go('words')
+    go('notebook')
     setWordId(id)
   }
 
   function go(next: View) {
     setNotice(undefined)
+    setFirstTerm(undefined)
     setWordId(null)
     setQuizId(null)
+    setVisit((v) => v + 1)
     setView(next)
     window.scrollTo({ top: 0 })
+  }
+
+  const logStudy = (term?: string) => {
+    go('new')
+    setFirstTerm(term)
   }
 
   const openQuiz = (id: number) => {
@@ -173,7 +173,7 @@ function App() {
 
   const grading = useGradingWatch(signedIn, (n) => {
     setToast(n)
-    setRefresh((r) => r + 1) // the dashboard's XP, rank and skills changed
+    setRefresh((r) => r + 1) // today's XP, rank and skills changed
   })
 
   // Reduced motion and the theme from Settings apply on every device the learner signs in on.
@@ -202,24 +202,25 @@ function App() {
   else if (view === 'new')
     body = (
       <NewSession
+        username={user.username}
+        firstTerm={firstTerm}
         onSaved={(award) => {
           setNotice(awardMessage(award))
-          setView('dashboard')
+          setView('today')
           window.scrollTo({ top: 0 })
         }}
       />
     )
-  else if (view === 'words') body = <WordBank key={wordId ?? 'list'} initialId={wordId} onStudy={() => go('new')} />
-  else if (view === 'history') body = <History onStart={() => go('new')} />
-  else if (view === 'analytics')
-    body = <Analytics refresh={refresh} onBack={() => go('dashboard')} onBoss={() => go('boss')} />
+  else if (view === 'notebook') body = <Notebook key={visit} initialId={wordId} onStudy={() => go('new')} />
+  else if (view === 'progress')
+    body = <Progress refresh={refresh} onBack={() => go('today')} onBoss={() => go('boss')} />
   else if (view === 'quiz')
     body = (
       <Assessment
-        key={quizId ?? 'new'}
+        key={visit}
         initialId={quizId}
         onStudy={() => go('new')}
-        onDone={() => go('dashboard')}
+        onDone={() => go('today')}
         onOpenWord={openWord}
         onThemes={() => go('settings')}
       />
@@ -227,66 +228,44 @@ function App() {
   else if (view === 'settings')
     body = (
       <Settings
+        username={user.username}
+        onSignOut={logout}
         onMotion={applyMotion}
         onTheme={changeTheme}
         onReset={(message) => {
-          go('dashboard')
+          clearDraft()
+          go('today')
           setNotice(message)
           changeTheme('alhambra')
         }}
       />
     )
   else if (view === 'boss')
-    body = <Boss onDone={() => go('dashboard')} onPractice={() => go('warmup')} onOpenWord={openWord} onThemes={() => go('settings')} />
-  else if (view === 'warmup') body = <Warmup onDone={() => go('dashboard')} onStudy={() => go('new')} onOpenWord={openWord} />
+    body = <Boss onDone={() => go('today')} onPractice={() => go('warmup')} onOpenWord={openWord} onThemes={() => go('settings')} />
+  else if (view === 'warmup') body = <Warmup onDone={() => go('today')} onStudy={() => go('new')} onOpenWord={openWord} />
   else
     body = (
-      <Dashboard
-        key={refresh}
-        name={user.username}
+      <Today
         notice={notice}
-        onStart={() => go('new')}
-        onQuiz={() => go('quiz')}
-        onHistory={() => go('history')}
-        onAnalytics={() => go('analytics')}
-        onWarmup={() => go('warmup')}
+        refresh={refresh}
+        onStudy={logStudy}
+        onAgain={() => go('warmup')}
+        onProgress={() => go('progress')}
         onBoss={() => go('boss')}
+        onReview={openQuiz}
         onOpenWord={openWord}
+        onThemes={() => go('settings')}
       />
     )
 
   return (
     <div className="shell">
-      <aside className="rail">
-        <div className="brand">
-          <span className="brand-name">Language AI</span>
-          <span className="brand-sub">Learn Spanish</span>
-        </div>
-        {signedIn && (
-          <>
-            <nav className="nav" aria-label="Primary">
-              {NAV.map((n) => (
-                <button key={n.view} aria-current={(NAV_PARENT[view] ?? view) === n.view ? 'page' : undefined}
-                  onClick={() => go(n.view)}>
-                  {n.label}
-                  {n.view === 'quiz' && signedIn && grading.length > 0 && (
-                    <span className="nav-badge" title="A quiz is being graded in the background">
-                      <span className="pulse" aria-hidden="true" />Grading
-                    </span>
-                  )}
-                </button>
-              ))}
-            </nav>
-            <div className="rail-foot">
-              <span className="who">Signed in as {user.username}</span>
-              <button className="btn ghost" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => go('settings')}>Settings</button>
-              <button className="btn ghost" onClick={logout}>Sign out</button>
-            </div>
-          </>
-        )}
-      </aside>
+      <header className="top">
+        <span className="brand-name">Language AI</span>
+        {signedIn && <Bar view={view} grading={grading.length > 0} onGo={go} />}
+      </header>
       <main className="stage" data-view={signedIn ? view : 'signin'}>
-        <Scene sceneId={signedIn ? sceneId : null} />
+        <Scene sceneId={signedIn ? sceneId : null} night={signedIn && theme === 'medianoche'} />
         <div className="view">
           {unreachable && <p className="error" role="alert">Cannot reach the backend.</p>}
           {body}

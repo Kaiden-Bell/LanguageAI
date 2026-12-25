@@ -1,0 +1,236 @@
+/* ---------- today ---------- */
+
+.stage:has(.t-stage),
+.stage:has(.t-stage) .view {
+  display: grid;
+}
+
+.stage:has(.t-stage) .view {
+  max-width: none;
+  padding: 0;
+}
+
+.stage:has(.t-stage) .scene {
+  height: auto;
+  inset: 0;
+  transition: none;
+}
+
+/* Keeps the words readable however bright the place gets: dark behind them, open on the right. */
+.stage:has(.t-stage) .scene::before {
+  background:
+    linear-gradient(0deg, color-mix(in srgb, var(--bg) 88%, transparent), transparent 30%),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--bg) 92%, transparent) 0%,
+      color-mix(in srgb, var(--bg) 78%, transparent) 55%,
+      transparent 92%
+    );
+}
+
+/* Late dusk until the day's first answer. */
+.stage:has(.t-stage) .scene::after {
+  inset: 0;
+  height: auto;
+  background: var(--bg);
+  opacity: calc(0.5 * (1 - var(--lit, 0)));
+  transition: opacity 1.2s var(--ease-out);
+}
+
+.t-stage {
+  --ink-2: color-mix(in srgb, var(--ink) 90%, var(--bg));
+  --ink-3: var(--ink-2);
+  --gutter: clamp(1.25rem, 5vw, 5rem);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 2rem var(--gutter) 1.25rem;
+}
+
+.t-stage .notice {
+  margin-bottom: 1rem;
+}
+
+.t-stage .q-body,
+.t-stage .q-foot {
+  align-self: stretch;
+  max-width: 46rem;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+.t-stage .q-body {
+  /* Not centred: a longer answer may wrap the sentence, and its first line has to stay put. */
+  margin-block: 14vh 0;
+  padding-block: 1rem;
+}
+
+.t-stage .q-foot {
+  min-height: 7.5rem;
+  margin-bottom: auto;
+  padding-block: 0.5rem 1rem;
+}
+
+.t-stage .q-body:has(+ .t-line) {
+  margin-bottom: auto;
+}
+
+.t-stage .actions {
+  margin-top: 1.75rem;
+}
+
+.t-wait {
+  animation: t-wait 0.4s 0.6s backwards;
+}
+
+@keyframes t-wait {
+  from {
+    opacity: 0;
+  }
+}
+
+.t-note {
+  color: var(--ink-2);
+}
+
+.t-note .linkish {
+  font: inherit;
+  color: inherit;
+}
+
+.t-done .q-landed {
+  animation: none;
+}
+
+.t-done-head {
+  font: 600 1.15rem/1.4 var(--font-ui);
+  margin-top: 1.75rem;
+}
+
+.t-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem 2.5rem;
+  min-height: 4rem;
+}
+
+.t-line > .btn {
+  white-space: nowrap;
+  margin-left: auto;
+}
+
+.t-progress {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.5rem 1.25rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.6rem 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: 0.95rem/1.4 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.t-progress .bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.t-rank {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9rem;
+}
+
+.t-progress strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.t-progress:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+/* The rest of the warm-up stays as light as the page it came from: going on must never look like dusk falling. */
+.stage:has(.q-stage.day) .scene::after {
+  opacity: calc(0.5 * (1 - var(--lit, 0)));
+}
+
+@media (min-width: 1100px) {
+  .stage:has(.q-stage.day) .scene::before {
+    background:
+      linear-gradient(0deg, color-mix(in srgb, var(--bg) 85%, transparent), transparent 35%),
+      linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--bg) 72%, transparent) 0%,
+        color-mix(in srgb, var(--bg) 67%, transparent) 80%,
+        color-mix(in srgb, var(--bg) 15%, transparent) 100%
+      );
+  }
+}
+
+@media (max-width: 960px) {
+  /* The place sits above the words here, not beside them. */
+  .stage:has(.t-stage) .scene {
+    bottom: auto;
+    height: 60%;
+  }
+
+  .stage:has(.t-stage) .scene::before {
+    background: linear-gradient(
+      0deg,
+      var(--bg) 0%,
+      color-mix(in srgb, var(--bg) 71%, transparent) 45%,
+      color-mix(in srgb, var(--bg) 71%, transparent) 100%
+    );
+  }
+
+  /* With a boss to face, its button already says what comes next. */
+  .t-progress:has(+ .btn) .t-goal {
+    display: none;
+  }
+
+  .t-line {
+    gap: 1.25rem;
+  }
+
+  .t-stage {
+    padding-block: 1rem 0.75rem;
+  }
+
+  .t-stage .q-body {
+    margin-top: auto;
+  }
+
+  .t-stage .q-foot {
+    min-height: 0;
+    margin-bottom: 0.75rem;
+  }
+
+  .t-stage .q-body:has(+ .t-line) {
+    margin-bottom: 1.5rem;
+  }
+}
+
+/* Room for the verdict from the start, so answering moves nothing. */
+@media (max-width: 640px) and (min-height: 700px) {
+  .t-stage .q-verdict {
+    min-height: 5.25rem;
+    align-content: end;
+  }
+}
+
+.t-stage .q-write::placeholder {
+  color: color-mix(in srgb, var(--ink) 62%, var(--bg));
+  font-style: italic;
+  opacity: 1;
+}

@@ -1,83 +1,128 @@
-import type { CSSProperties } from 'react'
-import type { QuizProgress, SkillSnapshot } from './api'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import type { AssessmentItem, QuizProgress, SkillChange } from './api'
+import { OUTCOME_LABEL } from './labels'
+import { motionReduced } from './motion'
+import SkillChart from './SkillChart'
+import { changeOf, movesOf, points, signed } from './skillMoves'
 
-const pct = (v: number) => `${Math.round(v * 100)}%`
+const scored = (s: SkillChange) => s.after.status === 'ASSESSED' && s.after.score !== null
+const tone = (change: number | null) => (change === null || change === 0 ? '' : change > 0 ? 'up' : 'down')
 
-/** A bar whose fill grows from where it was before the quiz to where it is now (scaleX only). */
-function DeltaBar({ from, to, label }: { from: number; to: number; label: string }) {
-  const lo = Math.min(from, to)
+function SkillRow({ skill, shown, onShow }: { skill: SkillChange; shown: boolean; onShow: () => void }) {
+  const { before, after, label } = skill
+  if (!scored(skill)) {
+    return (
+      <li className="sk pending">
+        <span className="sk-name">{label}</span>
+        <span className="sk-wait">{after.answers_needed} more {after.answers_needed === 1 ? 'answer' : 'answers'} until a score</span>
+      </li>
+    )
+  }
+  const change = changeOf(skill)
+  const from = before.status === 'ASSESSED' && before.score !== null ? before.score : 0
   return (
-    <span className="bar delta" role="img" aria-label={label}>
-      <span className="fill gain" style={{ '--from': lo, '--w': to } as CSSProperties} />
-      {to < from && <span className="fill loss" style={{ '--w': from } as CSSProperties} />}
-      <span className="fill prior" style={{ '--w': lo } as CSSProperties} />
-    </span>
+    <li className="sk">
+      <button type="button" className="sk-row num" aria-expanded={shown} aria-controls="r-details" onClick={onShow}>
+        <span className="sk-name">{label}</span>
+        <span className="sk-score">{points(after.score!)}%</span>
+        <span className={`sk-change ${tone(change)}`}>{change === null ? 'first score' : change === 0 ? 'same' : signed(change)}</span>
+        <span className="sk-bar" aria-hidden="true">
+          <span className="sk-fill" style={{ '--w': after.score, '--from': from } as CSSProperties} />
+        </span>
+      </button>
+    </li>
   )
 }
 
-function skillText(before: SkillSnapshot, after: SkillSnapshot): string {
-  if (after.status !== 'ASSESSED' || after.score === null) {
-    return `${after.answers_needed} more ${after.answers_needed === 1 ? 'answer' : 'answers'} to assess`
-  }
-  if (before.status !== 'ASSESSED' || before.score === null) return `${pct(after.score)} · now assessed`
-  const change = Math.round((after.score - before.score) * 100)
-  return `${pct(after.score)} · ${change === 0 ? 'no change' : change > 0 ? `+${change}` : `${change}`}`
+function Details({ skill, items, onOpen }: { skill: SkillChange; items: AssessmentItem[]; onOpen: (itemId: number) => void }) {
+  const moves = movesOf(skill, items)
+  return (
+    <div className="r-detail" key={skill.key}>
+      <h3>{skill.label}</h3>
+      <p className="r-explain">The share of your last 30 answers you got right. Newer answers count more.</p>
+      <div className="r-detail-body">
+        <SkillChart skill={skill} moves={moves} onOpen={onOpen} />
+        <ul className="sk-moves num" aria-label={`Questions that counted toward ${skill.label}`}>
+          {moves.map((m) => (
+            <li key={m.item.id}>
+              <button type="button" onClick={() => onOpen(m.item.id)}>
+                <i className={`dot ${m.item.outcome?.toLowerCase()}`} aria-hidden="true" />
+                <span>Question {m.number}</span>
+                <span>{m.item.outcome && OUTCOME_LABEL[m.item.outcome]}</span>
+                {m.change !== null && <strong className={tone(m.change)}>{signed(m.change)}</strong>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  )
 }
 
-export default function ProgressRecap({ progress, onThemes }: { progress: QuizProgress; onThemes?: () => void }) {
-  const { xp, skills, rank_up } = progress
-  const span = xp.band_max !== null ? xp.band_max - xp.band_min : null
-  const ratio = (v: number) => (span ? Math.min(1, Math.max(0, (v - xp.band_min) / span)) : 1)
+export function SkillChanges({ progress, items, onOpen }: { progress: QuizProgress; items: AssessmentItem[]; onOpen: (itemId: number) => void }) {
+  const rows = progress.skills.filter(scored)
+  const [open, setOpen] = useState(false)
+  const [key, setKey] = useState(() => [...rows].sort((a, b) => Math.abs(changeOf(b) ?? 0) - Math.abs(changeOf(a) ?? 0))[0]?.key)
+  const details = useRef<HTMLDivElement>(null)
+  const chosen = rows.find((s) => s.key === key)
+
+  useEffect(() => {
+    if (!open) return
+    const reduced = motionReduced()
+    // Once it has its full height, or there is nothing to scroll to yet.
+    const timer = setTimeout(() => details.current?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' }), reduced ? 0 : 380)
+    return () => clearTimeout(timer)
+  }, [open])
+
+  function show(next: string) {
+    setOpen(!open || next !== key)
+    setKey(next)
+  }
+
+  const groups = [
+    { title: 'Skills', skills: progress.skills.filter((s) => s.kind === 'SKILL') },
+    { title: 'Topics', skills: progress.skills.filter((s) => s.kind === 'AREA') },
+  ].filter((g) => g.skills.length > 0)
+  if (groups.length === 0) return null
 
   return (
-    <section className="card recap-progress" aria-labelledby="rp">
-      <div className="card-head">
-        <h2 id="rp">Your progress</h2>
-        <span className="cap num">{xp.gained > 0 ? `+${xp.gained} XP` : 'No XP this time'}</span>
+    <section className="r-progress" aria-labelledby="r-skills">
+      <h2 id="r-skills">Your progress</h2>
+      <div className="r-groups">
+        {groups.map((g) => (
+          <div key={g.title}>
+            <h3>{g.title}</h3>
+            <ul>
+              {g.skills.map((s) => <SkillRow key={s.key} skill={s} shown={open && s.key === key} onShow={() => show(s.key)} />)}
+            </ul>
+          </div>
+        ))}
       </div>
-
-      {rank_up && (
-        <div className="rank-up" role="status">
-          <p><strong>Rank up: {rank_up.rank}.</strong> You won the boss battle.</p>
-          {rank_up.theme && (
-            <p>
-              New theme unlocked: <strong>{rank_up.theme.label}</strong>.
-              {onThemes && <> <button className="linkish" onClick={onThemes}>Try it in Settings</button></>}
-            </p>
-          )}
-        </div>
-      )}
-
-      <div className="rp-xp">
-        <DeltaBar from={ratio(xp.before)} to={ratio(xp.after)}
-          label={xp.next_rank ? `${xp.after - xp.band_min} of ${span} XP toward ${xp.next_rank}` : 'Highest rank reached'} />
-        <p className="meta num">
-          {xp.next_rank && span !== null
-            ? <>{Math.min(xp.after, xp.band_max!) - xp.band_min} / {span} XP to {xp.next_rank}</>
-            : <>{xp.rank} · highest rank</>}
-          {xp.boss_ready && <> · <strong>boss battle unlocked</strong></>}
-        </p>
-      </div>
-
-      {skills.length > 0 && (
-        <ul className="skill-list rp-skills">
-          {skills.map((s) => {
-            const assessed = s.after.status === 'ASSESSED' && s.after.score !== null
-            const was = s.before.status === 'ASSESSED' && s.before.score !== null ? s.before.score : assessed ? s.after.score! : 0
-            return (
-              <li className="skill" key={s.key}>
-                <span>{s.label}</span>
-                {assessed ? (
-                  <DeltaBar from={was} to={s.after.score!} label={`${s.label}: ${skillText(s.before, s.after)}`} />
-                ) : (
-                  <span className="bar empty-track" aria-hidden="true" />
-                )}
-                <span className="skill-val num">{skillText(s.before, s.after)}</span>
-              </li>
-            )
-          })}
-        </ul>
+      {chosen && (
+        <>
+          <button type="button" className="r-toggle" aria-expanded={open} aria-controls="r-details" onClick={() => setOpen(!open)}>
+            {open ? 'Hide detailed performance' : 'View detailed performance'}
+          </button>
+          <div id="r-details" ref={details} className={`r-more${open ? ' open' : ''}`} inert={!open}>
+            <div><Details key={chosen.key} skill={chosen} items={items} onOpen={onOpen} /></div>
+          </div>
+        </>
       )}
     </section>
+  )
+}
+
+export function XpBox({ xp, note }: { xp: QuizProgress['xp']; note: string | null }) {
+  const left = xp.band_max !== null ? xp.band_max - xp.after : null
+  return (
+    <aside className="r-xp num" aria-label="XP">
+      <strong>+{xp.gained} XP</strong>
+      {note && <span>{note}</span>}
+      <span>
+        {left === null ? `${xp.rank}, the highest rank`
+          : left > 0 ? `${left} XP to ${xp.next_rank}`
+          : `${xp.next_rank} boss battle is open`}
+      </span>
+    </aside>
   )
 }

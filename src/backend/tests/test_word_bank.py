@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db
-from app.lexicon import cache
+from app.lexicon import bank, cache
 from app.lexicon.analyze import analyze
 from app.lexicon.sources import LexiconSources, SourceUnavailable
 from app.lexicon.verbs import VerbData
@@ -249,6 +249,7 @@ def test_logged_word_becomes_an_entry_with_meaning_forms_and_conjugation(online)
     es = [x["es"] for x in d["examples"]]
     assert "Extrañan Boston." in es and "Te extraño mucho." in es and "Extraño." not in es
     assert d["your_sentences"][0]["sentence_text"] == "Mis padres me extrañan mucho."
+    assert [p["text"] for p in d["your_sentences"][0]["parts"] if p["hit"]] == ["extrañan"]
     assert [p["headword"] for p in d["phrases"]] == ["te extrañan mucho"]
     assert any("Wiktionary" in a for a in d["attribution"])
 
@@ -265,8 +266,8 @@ def test_phrase_entry_has_a_translation_and_links_its_words(online):
 
 def test_inflected_noun_redirects_to_its_dictionary_form(online, raw_db):
     log_session(online, ["maletas", "poder", "viajar"])
-    log_session(online, ["las maletas", "comer", "dormir"])
-    phrase = online.get(f"/api/bank/{entry(online, 'las maletas')['id']}").json()
+    log_session(online, ["mis maletas", "comer", "dormir"])
+    phrase = online.get(f"/api/bank/{entry(online, 'mis maletas')['id']}").json()
     assert phrase["breakdown"][1]["lemma"] == "maleta" and phrase["breakdown"][1]["translation"] == "suitcase"
     e = entry(online, "maleta")
     assert e["translation"] == "suitcase" and e["forms_seen"] == ["maletas"]
@@ -381,7 +382,14 @@ from app.lexicon.parse import parse_term  # noqa: E402
     ("extrañan = they miss", "extrañan", "they miss"),
     ("te extraño (I miss you)", "te extraño", "I miss you"),
     ("miss you - te extraño", "te extraño", "miss you"),
+    ("pan - bread", "pan", "bread"),  # "bread" is also a form of brear
+    ("palabra - word", "palabra", "word"),  # not the label "palabra:"
     ("Word: maletas — suitcases", "maletas", "suitcases"),
+    ("kitchen = la cocina", "la cocina", "kitchen"),  # most English words aren't in the word list
+    ("travel - viajar", "viajar", "travel"),
+    ("gato - a cat", "gato", "a cat"),  # "a" is Spanish too
+    ("mesa - regular table", "mesa", "regular table"),
+    ("bar - café", "bar", "café"),
     ("¿qué tal?", "¿qué tal?", None),
     ("son", "son", None),
     ("the", "", "the"),
@@ -414,6 +422,41 @@ def test_a_word_with_a_meaning_keeps_it_on_the_form(online):
     assert d["forms"][0]["meaning"] == "they miss"
     assert d["user_translation"] is None  # "they miss" is the form, not the infinitive
     assert entry(online, "viajar")["translation"] == "to travel"
+
+
+def _log(client, **extra):
+    body = {"mode": "SELF_STUDY", "activity_type": "LISTENING", "duration_minutes": 10, "context_text": "x",
+            "sentences": ["Uno."], **extra}
+    return client.post("/api/study-sessions", json=body)
+
+
+def test_a_meaning_given_apart_is_never_guessed_at(online):
+    # On one line "once - eleven" reads backwards: once is English, eleven is a form of elevar.
+    r = _log(online, terms=["once", "la lluvia", "te extraño"],
+             meanings={"once": "eleven", "la lluvia": "rain", "te extraño": "I miss you"})
+    assert r.status_code == 201
+    assert r.json()["terms"] == ["once - eleven", "la lluvia - rain", "te extraño - I miss you"]
+    assert entry(online, "once")["translation"] == "eleven"
+    assert entry(online, "lluvia")["translation"] == "rain"  # the word, not the phrase "la lluvia"
+    assert entry(online, "te extraño")["translation"] == "I miss you"
+    heads = {i["headword"] for i in online.get("/api/bank", params={"limit": 200}).json()["items"]}
+    assert not heads & {"elevar", "la lluvia", "eleven", "rain"}
+
+
+def test_a_meaning_must_belong_to_a_term(online):
+    assert _log(online, terms=["pan"], meanings={"queso": "cheese"}).status_code == 422
+    assert _log(online, terms=["pan"], meanings={"pan": " "}).status_code == 422
+
+
+def test_a_reread_keeps_the_meaning_given_apart(settings):
+    client = make_client(settings, sources(enabled=False))
+    assert _log(client, terms=["once"], meanings={"once": "eleven"}).status_code == 201
+    with closing(db.connect(settings.db_path)) as conn:
+        with conn:
+            conn.execute("DELETE FROM bank_entries")
+        assert bank.ingest_missing(conn, client.app.state.verbs) == 1
+        bank.reparse_all(conn, client.app.state.verbs)
+        assert [r[0] for r in conn.execute("SELECT user_translation FROM bank_entries")] == ["eleven"]
 
 
 def test_a_phrase_can_be_saved_as_words_only(online):
@@ -468,6 +511,51 @@ def test_startup_repairs_terms_saved_before_parsing(settings):
             assert conn.execute("SELECT COUNT(*) FROM pending_jobs").fetchone()[0] == 0
     finally:
         client.__exit__(None, None, None)
+
+
+@pytest.mark.parametrize("form,lemma", [
+    ("eres", "ser"), ("era", "ser"), ("haciendo", "hacer"), ("veo", "ver"), ("creo", "creer"), ("siento", "sentir"),
+    ("fui", "ir"), ("ven", "venir"), ("sé", "saber"), ("crea", "crear"), ("sentado", "sentar"),
+])
+def test_a_shared_form_is_read_as_the_verb_people_mean(verbs, form, lemma):
+    assert analyze(form, verbs).head.lemma == lemma
+
+
+def test_startup_moves_forms_from_a_rare_verb_to_the_real_one(settings, monkeypatch):
+    client = make_client(settings, sources(enabled=False))
+    monkeypatch.setattr("app.lexicon.verbs._RARE", frozenset())  # as it was read before
+    monkeypatch.setattr("app.lexicon.verbs._USUALLY", {})
+    add(client, "ser", "que eres mía", "haciendo", "sentado", "siento")
+    client.__exit__(None, None, None)
+    monkeypatch.undo()
+    with closing(db.connect(settings.db_path)) as conn, conn:
+        def entry_of(lemma):
+            return conn.execute("SELECT e.* FROM bank_entries e JOIN lexemes l ON l.id = e.lexeme_id WHERE l.lemma = ?",
+                                (lemma,)).fetchone()
+        wrong = entry_of("erar")["id"]
+        conn.execute("UPDATE bank_entries SET hits = 2, user_translation = 'you are' WHERE id = ?", (wrong,))
+        conn.execute("UPDATE bank_entries SET misses = 1 WHERE id = ?", (entry_of("ser")["id"],))
+        conn.execute("INSERT INTO assessments (user_id, language_code, status) VALUES (1, 'es', 'GENERATED')")
+        conn.execute("INSERT INTO assessment_items (assessment_id, prompt, expected_criteria_json, bank_entry_id)"
+                     " VALUES (last_insert_rowid(), 'x', '{}', ?)", (wrong,))
+        conn.execute("INSERT OR IGNORE INTO pending_jobs VALUES ('regroup_verbs')")
+    client = make_client(settings, sources(enabled=False))
+    client.__exit__(None, None, None)
+    with closing(db.connect(settings.db_path)) as conn:
+        ser = entry_of("ser")
+        assert (ser["hits"], ser["misses"], ser["user_translation"]) == (2, 1, "you are")
+        assert entry_of("erar") is None and entry_of("hacendar") is None and entry_of("hacer")
+        assert [r[0] for r in conn.execute("SELECT bank_entry_id FROM assessment_items")] == [ser["id"]]
+        by_verb = {tuple(r) for r in conn.execute(
+            "SELECT l.lemma, f.form FROM bank_forms f JOIN bank_entries e ON e.id = f.bank_entry_id"
+            " JOIN lexemes l ON l.id = e.lexeme_id")}
+        assert {("ser", "ser"), ("ser", "eres"), ("sentar", "sentado"), ("sentir", "siento")} <= by_verb
+        assert ("sentar", "siento") not in by_verb
+        phrase = conn.execute("SELECT f.analysis_json FROM bank_forms f JOIN bank_entries e ON e.id = f.bank_entry_id"
+                              " WHERE e.kind = 'PHRASE'").fetchone()[0]
+        assert [w["lemma"] for w in json.loads(phrase)["words"]][1] == "ser"
+        assert conn.execute("SELECT COUNT(*) FROM pending_jobs").fetchone()[0] == 0
+        assert bank.regroup_verbs(conn, client.app.state.verbs) == 0
 
 
 # ---------------------------------------------------------------- adding words by hand
@@ -561,3 +649,108 @@ def test_each_form_lists_the_sentences_that_use_it(online):
     assert by_form["quiero"] == ["Quiero viajar.", "Yo te quiero."]
     assert by_form["quieres"] == ["¿Quieres ir?"]
     assert all(s["source"] == "YOURS" for f in d["forms"] for s in f["sentences"])
+
+
+# ---------------------------------------------------------------- notebook
+
+
+def test_the_meaning_tells_a_noun_from_a_verb(online):
+    _log(online, terms=["la casa", "la extraño"], meanings={"la casa": "house", "la extraño": "I miss her"})
+    assert entry(online, "casa")["translation"] == "house"
+    assert entry(online, "la extraño")["translation"] == "I miss her"
+    heads = {i["headword"] for i in online.get("/api/bank").json()["items"]}
+    assert heads == {"casa", "la extraño", "extrañar"}
+    seen = online.get("/api/lookup", params={"term": "la casa", "meaning": "house"}).json()
+    assert seen["kind"] == "WORD" and seen["words"][0]["lemma"] == "casa"
+
+
+def test_common_english_words_are_not_rare_verb_forms(online):
+    assert online.get("/api/lookup", params={"term": "bread"}).json()["english_only"] is True
+
+
+def test_the_notebook_picks_kept_words_out_of_a_sentence(online, raw_db):
+    _log(online, terms=["te extraño", "maletas"], meanings={"te extraño": "I miss you"},
+         sentences=["¡Te extraño, mamá! 🧳 ¿Y mis maletas?", "Mis padres me extrañan."], context_text="")
+    page = online.get("/api/notebook").json()
+    assert page["total"] == 1
+    day = page["items"][0]
+    first, second = day["sentences"]
+    assert "".join(p["text"] for p in first) == "¡Te extraño, mamá! 🧳 ¿Y mis maletas?"
+    ids = {h: entry(online, h)["id"] for h in ("te extraño", "extrañar", "maleta")}
+    assert [(p["text"], p["entry_id"], p["lit"]) for p in first if "entry_id" in p] == [
+        ("Te extraño", ids["te extraño"], False), ("maletas", ids["maleta"], False)]
+    assert [(p["text"], p["entry_id"]) for p in second if "entry_id" in p] == [("extrañan", ids["extrañar"])]
+    assert [(w["text"], w["meaning"], w["entry_id"]) for w in day["words"]] == [
+        ("te extraño", "I miss you", ids["te extraño"]), ("maletas", "suitcase", ids["maleta"])]
+    with raw_db:
+        raw_db.execute("UPDATE bank_entries SET hits = 1, last_outcome = 'HIT' WHERE id = ?", (ids["maleta"],))
+    lit = [p["text"] for p in online.get("/api/notebook").json()["items"][0]["sentences"][0] if p.get("lit")]
+    assert lit == ["maletas"]
+
+
+def test_the_notebook_is_searched_without_accents(online):
+    _log(online, terms=["te extraño"], meanings={"te extraño": "I miss you"}, sentences=["Te extraño."], context_text="A call home")
+    _log(online, terms=["poder"], sentences=["No puedo dormir."])
+    for q in ("extrano", "miss you", "CALL"):
+        assert online.get("/api/notebook", params={"q": q}).json()["total"] == 1, q
+    assert online.get("/api/notebook", params={"q": "zzz"}).json() == {"total": 0, "items": []}
+    assert {i["headword"] for i in online.get("/api/bank", params={"q": "extrano"}).json()["items"]} == {"extrañar", "te extraño"}
+
+
+def test_each_word_brings_a_sentence_of_the_learners(online):
+    _log(online, terms=["poder", "viajar"], sentences=["No puedo dormir."])
+    assert entry(online, "poder")["sentence"] == "No puedo dormir."
+    assert entry(online, "viajar")["sentence"] is None
+
+
+def _day(client):
+    return client.get("/api/notebook").json()["items"][0]
+
+
+def test_a_saved_entry_can_be_corrected(online):
+    _log(online, terms=["te extraño", "quisiera", "poder"], meanings={"te extraño": "I love you", "quisiera": "I want"},
+         sentences=["Te extrano.", "Otra."])
+    day = _day(online)
+    words = {w["text"]: w for w in day["words"]}
+    edits = [{"term_id": words[t]["term_id"], "entry_id": words[t]["entry_id"], "meaning": m}
+             for t, m in (("te extraño", "I miss you"), ("quisiera", "I would like"))]
+    r = online.patch(f"/api/study-sessions/{day['id']}",
+                     json={"sentences": ["Te extraño."], "context_text": "A call", "meanings": edits})
+    assert r.status_code == 200 and r.json()["sentences"] == ["Te extraño."] and r.json()["context_text"] == "A call"
+    assert {w["text"]: w["meaning"] for w in _day(online)["words"]} | {"poder": None} == {
+        "te extraño": "I miss you", "quisiera": "I would like", "poder": None}
+    assert entry(online, "te extraño")["translation"] == "I miss you"
+    querer = online.get(f"/api/bank/{entry(online, 'querer')['id']}").json()
+    assert querer["user_translation"] is None and querer["forms"][0]["meaning"] == "I would like"  # the form's, not querer's
+
+
+def test_a_meaning_changed_on_the_word_page_shows_in_the_notebook(online):
+    _log(online, terms=["te extraño"], meanings={"te extraño": "I love you"})
+    online.patch(f"/api/bank/{entry(online, 'te extraño')['id']}", json={"user_translation": "I miss you"})
+    assert _day(online)["words"][0]["meaning"] == "I miss you"
+
+
+@pytest.mark.parametrize("correct", ["notebook", "word page"])
+def test_a_corrected_meaning_leaves_nothing_of_the_old_one(online, correct):
+    _log(online, terms=["poder"], meanings={"poder": "can opener"})
+    word, day = entry(online, "poder"), _day(online)
+    if correct == "notebook":
+        online.patch(f"/api/study-sessions/{day['id']}", json={"meanings": [
+            {"term_id": day["words"][0]["term_id"], "entry_id": word["id"], "meaning": "to be able"}]})
+    else:
+        online.patch(f"/api/bank/{word['id']}", json={"user_translation": "to be able"})
+    assert "can opener" not in online.get(f"/api/bank/{word['id']}").text
+    assert _day(online)["words"][0]["meaning"] == "to be able"
+
+
+def test_a_correction_must_fit_its_entry(online):
+    _log(online, terms=["poder"])
+    _log(online, terms=["viajar"])
+    newest, older = online.get("/api/notebook").json()["items"]
+    url = f"/api/study-sessions/{newest['id']}"
+    other = {k: older["words"][0][k] for k in ("term_id", "entry_id")}
+    assert online.patch(url, json={"context_text": "changed", "meanings": [{**other, "meaning": "x"}]}).status_code == 404
+    assert _day(online)["context_text"] == "x"  # nothing half saved
+    assert online.patch(url, json={"sentences": []}).status_code == 422
+    assert online.patch(url, json={"sentences": ["Uno.", "Dos."]}).status_code == 422
+    assert online.patch("/api/study-sessions/9999", json={}).status_code == 404

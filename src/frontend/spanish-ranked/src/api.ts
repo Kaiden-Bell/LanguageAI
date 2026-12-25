@@ -69,6 +69,8 @@ export type ItemPayload = {
   hint?: string | null
   translation?: string | null
   cloze?: { before: string; after: string }
+  /** The sentence is one the learner saved: during what, and when. */
+  saved?: { session_id: number; context: string; at: string }
   tiles?: string[]
   long?: boolean
 }
@@ -90,6 +92,8 @@ export type AssessmentItem = {
   entry_id: number | null
   answer: string | null
   outcome: Outcome | null
+  /** A missed answer, once the quiz is finished: why, and how to remember the right one. */
+  tip?: { missed: string | null; remember: string | null } | null
   /** Speaking questions, once answered. */
   speech?: SpeechResult | null
   /** A speaking question answered with Skip: not scored. */
@@ -155,6 +159,18 @@ export type Assessment = {
 
 export type SkillSnapshot = { status: 'ASSESSED' | 'NOT_ASSESSED'; score: number | null; answers_needed: number }
 
+export type SkillChange = {
+  key: string
+  label: string
+  kind: 'SKILL' | 'AREA'
+  before: SkillSnapshot
+  after: SkillSnapshot
+  /** The score after each of the last answers before this quiz. */
+  trail: number[]
+  /** The score after each answer in this quiz that counted; null until there are enough answers for one. */
+  steps: { item_id: number; outcome: Outcome; score: number | null }[]
+}
+
 export type QuizProgress = {
   xp: {
     before: number
@@ -166,7 +182,7 @@ export type QuizProgress = {
     next_rank: string | null
     boss_ready: boolean
   }
-  skills: { key: string; label: string; kind: 'SKILL' | 'AREA'; before: SkillSnapshot; after: SkillSnapshot }[]
+  skills: SkillChange[]
   rank_up: { rank: string; theme: { id: string; label: string } | null } | null
 }
 
@@ -201,8 +217,23 @@ export type BankSummary = {
   last_seen_at: string | null
   due_at: string | null
   added_manually: boolean
+  /** The learner's newest sentence with it. Only in lists. */
+  sentence?: string | null
   /** With a search: the form inside this entry that matched, when it isn't the headword ("quieres" in querer). */
   matched_form?: string | null
+}
+
+/** A piece of a sentence. Pieces with an entry are words the learner keeps; `lit` ones they got right last time. */
+export type SentencePart = { text: string; entry_id?: number; lit?: boolean }
+
+export type NotebookEntry = {
+  id: number
+  created_at: string
+  activity_type: string
+  duration_minutes: number
+  context_text: string
+  sentences: SentencePart[][]
+  words: { term_id: number; entry_id: number | null; text: string; meaning: string | null; lit: boolean }[]
 }
 
 export type FormSentence = { es: string; en: string | null; source: 'YOURS' | 'TATOEBA' | 'WIKTIONARY' }
@@ -250,7 +281,7 @@ export type BankDetail = BankSummary & {
   auto_translation: string | null
   conjugation: Conjugation | null
   examples: { es: string; en: string; source: string }[]
-  your_sentences: { sentence_text: string; session_id: number; created_at: string }[]
+  your_sentences: { sentence_text: string; session_id: number; created_at: string; context_text: string; parts: { text: string; hit: boolean }[] }[]
   sessions: { id: number; created_at: string; activity_type: string; context_text: string }[]
   words: BankSummary[]
   phrases: BankSummary[]
@@ -271,21 +302,11 @@ export type LookupPreview = {
 
 export type EntryBrief = Pick<BankSummary, 'id' | 'kind' | 'headword' | 'translation' | 'strength'>
 
-export type Recap =
-  | { empty: true; warmup_done_today: boolean }
-  | {
-      empty: false
-      previous_day: string | null
-      sessions: { id: number; created_at: string; local_date: string; activity_type: string; context_text: string; entries: EntryBrief[] }[]
-      weak: EntryBrief[]
-      due_count: number
-      untested_count: number
-      bank_size: number
-      last_quiz: { id: number; kind: string; graded_at: string; correct: number; total: number } | null
-      streak: Progress['streak']
-      warmup_done_today: boolean
-      warmup_items: number
-    }
+/** What the home screen opens on. */
+export type Today =
+  | { state: 'question'; warmup: Assessment; due_tomorrow: number }
+  | { state: 'capture'; warmup: null; due_tomorrow: number }
+  | { state: 'done'; warmup: Assessment; due_tomorrow: number }
 
 export type SkillScore = {
   key: string
@@ -318,6 +339,8 @@ export type StudySessionInput = {
   duration_minutes: number
   context_text: string
   terms: string[]
+  /** The learner's own meaning for a term, by term. */
+  meanings?: Record<string, string>
   sentences: string[]
   words_only?: string[]
 }
@@ -425,7 +448,7 @@ export const api = {
   boss: (signal?: AbortSignal) => request<BossState>('GET', '/api/boss', undefined, signal),
   startBoss: (listening: boolean) =>
     request<{ boss: BossState; assessment: Assessment }>('POST', '/api/boss', { listening }),
-  recap: (signal?: AbortSignal) => request<Recap>('GET', '/api/recap', undefined, signal),
+  today: (listening: boolean) => request<Today>('POST', '/api/today', { listening }),
   skills: (signal?: AbortSignal) => request<Skills>('GET', '/api/progress/skills', undefined, signal),
   createWarmup: (listening: boolean) => request<Assessment>('POST', '/api/warmups', { listening }),
   createAssessment: (body: { focus?: QuizFocus; period_days?: QuizPeriodDays; listening?: boolean; speaking?: boolean } = {}) =>
@@ -465,15 +488,15 @@ export const api = {
     request<BankDetail>('PATCH', `/api/bank/${id}`, body),
   addToBank: (terms: string[]) => request<BankAddResult>('POST', '/api/bank', { terms }),
   removeFromBank: (id: number) => request<void>('DELETE', `/api/bank/${id}`),
-  lookup: (term: string, signal?: AbortSignal) =>
-    request<LookupPreview>('GET', `/api/lookup?term=${encodeURIComponent(term)}`, undefined, signal),
+  lookup: (term: string, meaning: string, signal?: AbortSignal) =>
+    request<LookupPreview>('GET', `/api/lookup?${new URLSearchParams({ term, meaning })}`, undefined, signal),
+  editSession: (id: number, patch: {
+    sentences: string[]
+    context_text: string
+    meanings: { term_id: number; entry_id: number | null; meaning: string }[]
+  }) => request<StudySession>('PATCH', `/api/study-sessions/${id}`, patch),
   deleteSession: (id: number) =>
     request<{ deleted: number; xp_removed: number; entries_removed: number }>('DELETE', `/api/study-sessions/${id}`),
-  listSessions: (offset: number, limit = 20, signal?: AbortSignal) =>
-    request<{ total: number; items: StudySession[] }>(
-      'GET',
-      `/api/study-sessions?limit=${limit}&offset=${offset}`,
-      undefined,
-      signal,
-    ),
+  notebook: ({ q, offset, limit }: { q: string; offset: number; limit: number }, signal?: AbortSignal) =>
+    request<{ total: number; items: NotebookEntry[] }>('GET', `/api/notebook?${new URLSearchParams({ q, offset: `${offset}`, limit: `${limit}` })}`, undefined, signal),
 }

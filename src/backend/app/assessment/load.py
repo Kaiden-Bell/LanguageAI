@@ -6,6 +6,9 @@ import sqlite3
 from fastapi import HTTPException
 
 from .. import progression
+from ..lexicon.verbs import VerbData
+from ..practice.context import load_entries
+from ..practice.tips import tip
 from ..schemas import AssessmentItemOut, AssessmentOut, AwardOut
 from . import grade as grading
 from .feedback import ItemFeedback
@@ -16,8 +19,9 @@ def _correct_count(items: list[AssessmentItemOut]) -> int:
     return sum(1 for i in items if i.outcome == "HIT")
 
 
-def load_assessment(conn: sqlite3.Connection, user_id: int, assessment_id: int, *, with_progress: bool = False) -> AssessmentOut:
-    """with_progress adds what the quiz changed (XP, skills, rank); left out of lists, where it would be slow."""
+def load_assessment(conn: sqlite3.Connection, user_id: int, assessment_id: int, *, recap: VerbData | None = None) -> AssessmentOut:
+    """Pass the verb data as recap to add, once graded, what the quiz changed (XP, skills, rank) and a tip for
+    each missed answer. Left out of lists, where it would be slow."""
     row = conn.execute(
         "SELECT id, kind, focus, status, created_at, submitted_at, graded_at, grading_error FROM assessments"
         " WHERE id = ? AND user_id = ?",
@@ -26,7 +30,8 @@ def load_assessment(conn: sqlite3.Connection, user_id: int, assessment_id: int, 
     if row is None:
         raise HTTPException(404, "Quiz not found.")
     items, hints_missing = [], False
-    for r in conn.execute("SELECT * FROM assessment_items WHERE assessment_id = ? ORDER BY id", (assessment_id,)):
+    rows = conn.execute("SELECT * FROM assessment_items WHERE assessment_id = ? ORDER BY id", (assessment_id,)).fetchall()
+    for r in rows:
         feedback = ItemFeedback.model_validate_json(r["feedback_json"]) if r["feedback_json"] else None
         if r["checker_findings_json"] and json.loads(r["checker_findings_json"]).get("status") != "ok":
             hints_missing = True
@@ -48,6 +53,13 @@ def load_assessment(conn: sqlite3.Connection, user_id: int, assessment_id: int, 
             )
         )
     graded = row["status"] == "GRADED"
+    if graded and recap and any(i.outcome in ("MISS", "PARTIAL") for i in items):
+        entries = load_entries(conn, recap, user_id)
+        by_id = {e.id: e for e in entries}
+        for r, item in zip(rows, items):
+            entry = by_id.get(item.entry_id)  # None once the word was deleted from the bank
+            if entry and item.outcome:
+                item.tip = tip(r, item.answer or "", item.outcome, entry, entries, recap)
     source = grading.xp_source(row["kind"])
     award = progression.existing_award(conn, user_id, source, assessment_id) if graded else None
     return AssessmentOut(
@@ -64,5 +76,5 @@ def load_assessment(conn: sqlite3.Connection, user_id: int, assessment_id: int, 
         correct=_correct_count(items) if graded else None,
         items=items,
         award=AwardOut(**vars(award)) if award else None,
-        progress=quiz_progress(conn, user_id, assessment_id, source, row["graded_at"]) if graded and with_progress else None,
+        progress=quiz_progress(conn, user_id, assessment_id, source, row["graded_at"]) if graded and recap else None,
     )

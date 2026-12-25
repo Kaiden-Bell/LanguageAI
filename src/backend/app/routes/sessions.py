@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from .. import db, progression
 from ..deps import CurrentUser, get_db, ready_user
-from ..lexicon import bank
-from ..schemas import AwardOut, StudySessionCreated, StudySessionIn, StudySessionOut, StudySessionPage, normalize_token
+from ..lexicon import bank, notebook
+from ..schemas import AwardOut, StudySessionCreated, StudySessionIn, StudySessionOut, StudySessionPage, StudySessionPatch, normalize_token
 
 router = APIRouter(prefix="/api/study-sessions", tags=["study-sessions"])
 
@@ -15,15 +15,15 @@ TERM_CATEGORY = "VOCABULARY"
 log = logging.getLogger(__name__)
 
 
-def _add_to_word_bank(conn: sqlite3.Connection, verbs, user_id: int, terms: list[tuple[int, str]], now: str,
+def _add_to_word_bank(conn: sqlite3.Connection, verbs, user_id: int, terms: list[tuple[int, str, str | None]], now: str,
                       words_only: set[str] = frozenset()) -> None:
     """Inside the session's transaction, but in a savepoint: a word-bank bug must never lose the
     session. Anything skipped here is picked up by the startup backfill."""
     conn.execute("SAVEPOINT word_bank")
     try:
-        for concept_id, text in terms:
+        for concept_id, text, meaning in terms:
             bank.ingest_term(conn, verbs, user_id, concept_id, text, now,
-                             keep_phrase=normalize_token(text) not in words_only)
+                             keep_phrase=normalize_token(text) not in words_only, meaning=meaning)
     except Exception:
         conn.execute("ROLLBACK TO word_bank")
         log.exception("could not add terms to the word bank")
@@ -37,9 +37,10 @@ def _hydrate(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[StudySes
     sentences: dict[int, list[str]] = {i: [] for i in ids}
     if ids:
         for r in conn.execute(
-            f"SELECT study_session_id, original_text FROM study_terms WHERE study_session_id IN ({marks}) ORDER BY id", ids
+            f"SELECT study_session_id, original_text, meaning FROM study_terms WHERE study_session_id IN ({marks}) ORDER BY id", ids
         ):
-            terms[r["study_session_id"]].append(r["original_text"])
+            terms[r["study_session_id"]].append(
+                f"{r['original_text']} - {r['meaning']}" if r["meaning"] else r["original_text"])
         for r in conn.execute(
             f"SELECT study_session_id, sentence_text FROM study_sentences WHERE study_session_id IN ({marks}) ORDER BY id", ids
         ):
@@ -71,7 +72,7 @@ def create_study_session(
                 body.duration_minutes, body.context_text, db.utc_timestamp(now),
             ),
         ).lastrowid
-        typed: list[tuple[int, str]] = []
+        typed: list[tuple[int, str, str | None]] = []
         for term in body.terms:
             conn.execute(
                 "INSERT OR IGNORE INTO concepts (language_code, token, category) VALUES (?, ?, ?)",
@@ -82,10 +83,10 @@ def create_study_session(
                 (body.language_code, TERM_CATEGORY, normalize_token(term)),
             ).fetchone()["id"]
             conn.execute(
-                "INSERT INTO study_terms (study_session_id, concept_id, original_text) VALUES (?, ?, ?)",
-                (session_id, concept_id, term),
+                "INSERT INTO study_terms (study_session_id, concept_id, original_text, meaning) VALUES (?, ?, ?, ?)",
+                (session_id, concept_id, term, body.meanings.get(term)),
             )
-            typed.append((concept_id, term))
+            typed.append((concept_id, term, body.meanings.get(term)))
         _add_to_word_bank(conn, request.app.state.verbs, user.id, typed, db.utc_timestamp(now),
                           {normalize_token(w) for w in body.words_only})
         for sentence in body.sentences:
@@ -126,6 +127,38 @@ def get_study_session(session_id: int, user: CurrentUser = Depends(ready_user), 
     ).fetchone()
     if row is None:
         raise HTTPException(404, "Study session not found.")
+    return _hydrate(conn, [row])[0]
+
+
+@router.patch("/{session_id}", response_model=StudySessionOut)
+def edit_study_session(session_id: int, body: StudySessionPatch, request: Request,
+                       user: CurrentUser = Depends(ready_user), conn=Depends(get_db)):
+    if conn.execute("SELECT 1 FROM study_sessions WHERE id = ? AND user_id = ?", (session_id, user.id)).fetchone() is None:
+        raise HTTPException(404, "Study session not found.")
+    with conn:
+        if body.context_text is not None:
+            conn.execute("UPDATE study_sessions SET context_text = ? WHERE id = ?", (body.context_text, session_id))
+        if body.sentences is not None:
+            # In place: a sentence's id is its age, and a corrected old one must not pass for the newest.
+            ids = [r["id"] for r in conn.execute(
+                "SELECT id FROM study_sentences WHERE study_session_id = ? ORDER BY id", (session_id,))]
+            if len(body.sentences) > len(ids):
+                raise HTTPException(422, "Log a new session to add a sentence.")
+            for sentence_id, text in zip(ids, body.sentences):
+                conn.execute("UPDATE study_sentences SET sentence_text = ? WHERE id = ?", (text, sentence_id))
+            for sentence_id in ids[len(body.sentences):]:
+                conn.execute("DELETE FROM study_sentences WHERE id = ?", (sentence_id,))
+        try:
+            for m in body.meanings:
+                notebook.set_meaning(conn, request.app.state.verbs, user.id, session_id, m.term_id, m.entry_id, m.meaning)
+        except LookupError:
+            raise HTTPException(404, "That word is not in this session.")
+        # An unstarted warm-up may quote what was just corrected. Today builds a new one.
+        conn.execute(
+            "DELETE FROM assessments WHERE user_id = ? AND kind = 'WARMUP' AND status = 'GENERATED' AND NOT EXISTS"
+            " (SELECT 1 FROM assessment_items i WHERE i.assessment_id = assessments.id AND i.response_text IS NOT NULL)",
+            (user.id,))
+    row = conn.execute(f"SELECT {_COLUMNS} FROM study_sessions WHERE id = ?", (session_id,)).fetchone()
     return _hydrate(conn, [row])[0]
 
 

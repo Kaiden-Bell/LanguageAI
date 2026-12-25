@@ -26,10 +26,34 @@ begin life always those both paper together got group often run important until 
 car mile night walk white  began grow took river four carry state  book hear stop without
 second later miss  enough eat face watch far really almost let above girl sometimes mountains
 cut young talk soon list song being leave family it's i'm don't can't you're miss missing wanted
-wanting going went gone loved love lover heart baby sorry yes yeah okay ok hey hello please thanks
+wanting bread rice table fall minute dance ice false listen lose medicine grade
+going went gone loved love lover heart baby sorry yes yeah okay ok hey hello please thanks
 thank again tonight today tomorrow yesterday someone somebody anything everything nothing myself
 yourself i'll i've we're they're
 """.split())
+
+
+# Spanish words that an English meaning can easily contain, so they don't show which side is the Spanish.
+_IN_BOTH = frozenset("""
+a me no con sin
+ajar circular granular lamer liar linear meter modular molar ovular pillar pulsar regular solar sonar tabular
+templar tender titular triangular velar
+""".split())
+# Not é: English keeps it in "café" and "fiancé".
+_ONLY_SPANISH_MARKS = re.compile(r"[áíóúñü¿¡]", re.IGNORECASE)
+_ENGLISH_SHAPE = re.compile(r"[kw]|th|sh|ph|gh|[bcfghmptv]$", re.IGNORECASE)
+
+
+def looks_english(word: str) -> bool:
+    """Spelled as Spanish words aren't: "kitchen", "night"."""
+    return bool(_ENGLISH_SHAPE.search(word)) and not SPANISH_MARKS.search(word)
+
+
+def surely_spanish(word: str, verbs: VerbData) -> bool:
+    """Spanish beyond doubt, where being some verb's form proves little ("bread" is one of brear's)."""
+    w = word.casefold()
+    return bool(_ONLY_SPANISH_MARKS.search(w)) or (
+        w not in _IN_BOTH and w not in ENGLISH_ONLY and (w in FUNCTION_WORDS or verbs.is_infinitive(w)))
 
 
 def is_english_word(word: str, verbs: VerbData) -> bool:

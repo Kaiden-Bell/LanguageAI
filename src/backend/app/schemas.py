@@ -37,11 +37,14 @@ class StudySessionIn(BaseModel):
     mode: Literal["SELF_STUDY"]
     activity_type: Literal["READING", "LISTENING", "WATCHING", "WRITING", "SPEAKING", "FLASHCARDS", "CLASS", "OTHER"]
     duration_minutes: int = Field(ge=1, le=1440, strict=True)
-    context_text: _text(2000)
+    # Where they came across it. Optional: "" when they didn't say.
+    context_text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
     # A term may carry its own meaning: "te extraño - I miss you". 200 leaves room for both halves.
     terms: list[_text(200)] = Field(min_length=1, max_length=5)
     # Multi-word terms to save as separate words only, without a phrase entry.
     words_only: list[_text(200)] = Field(default_factory=list, max_length=5)
+    # The learner's own meaning for a term, by term. A term listed here is taken as Spanish as written.
+    meanings: dict[_text(200), _text(200)] = Field(default_factory=dict, max_length=5)
     sentences: list[_text(300)] = Field(min_length=1, max_length=3)
 
     @field_validator("context_text")
@@ -60,6 +63,10 @@ class StudySessionIn(BaseModel):
     def _words_only_are_terms(self):
         if not {normalize_token(w) for w in self.words_only} <= {normalize_token(t) for t in self.terms}:
             raise ValueError("words_only must list terms from this session")
+        if not set(self.meanings) <= set(self.terms):
+            raise ValueError("meanings must be for terms from this session")
+        for meaning in self.meanings.values():
+            _no_control_chars(meaning)
         return self
 
     @field_validator("terms")
@@ -68,6 +75,31 @@ class StudySessionIn(BaseModel):
         if len({normalize_token(v) for v in values}) != len(values):
             raise ValueError("terms must be different from each other")
         return values
+
+
+class MeaningEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    term_id: int
+    entry_id: int | None = None
+    # "" goes back to the dictionary's.
+    meaning: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+class StudySessionPatch(BaseModel):
+    """Corrections to a saved session. What was learned, when, and its XP stay as they were."""
+    model_config = ConfigDict(extra="forbid")
+
+    # In the order they were written; leaving some off the end removes them.
+    sentences: list[_text(300)] | None = Field(default=None, min_length=1, max_length=3)
+    context_text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
+    meanings: list[MeaningEdit] = Field(default_factory=list, max_length=100)
+
+    @model_validator(mode="after")
+    def _clean(self):
+        for value in [*(self.sentences or []), self.context_text or "", *(m.meaning for m in self.meanings)]:
+            _no_control_chars(value)
+        return self
 
 
 class StudySessionOut(BaseModel):
@@ -219,6 +251,8 @@ class AssessmentItemOut(BaseModel):
     # Revealed once the item has been checked.
     answer: str | None = None
     outcome: Outcome | None = None
+    # A missed answer in a finished quiz: {"missed", "remember"} (practice/tips.py).
+    tip: dict | None = None
     # Speaking questions, once answered: transcript, per-word and per-sound scores, timing
     # (practice/speaking.py). skipped: answered with "Skip", so not scored.
     speech: dict | None = None

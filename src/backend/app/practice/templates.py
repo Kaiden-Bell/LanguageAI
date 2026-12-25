@@ -41,21 +41,35 @@ class Item:
     entry: EntryCtx
 
 
+def _senses(gloss: str) -> list[set[str]]:
+    """'to win, to earn (money)' -> [{win}, {earn}]"""
+    parts = re.split(r"[;,]", re.sub(r"\([^)]*\)", "", gloss))
+    return [words for p in parts if (words := set(normalize(p).split()) - {"to", "a", "an", "the"})]
+
+
+def same_meaning(a: str | None, b: str | None) -> bool:
+    """Whether two glosses could both be right. Errs towards yes: 'far' and 'far away' count as the same."""
+    return any(x <= y or y <= x for x in _senses(a or "") for y in _senses(b or ""))
+
+
 class Pool:
-    """All entries plus fallbacks, for distractors."""
+    """All entries plus fallbacks, for distractors: never one that would also be a right answer."""
 
     def __init__(self, entries: list[EntryCtx]):
         self.entries = entries
 
     def glosses(self, exclude: EntryCtx, kind: str) -> list[str]:
         own = [short_gloss(e.translation) for e in self.entries
-               if e.id != exclude.id and e.kind == kind and e.translation]
-        fallback = [g for _, g, _ in FALLBACK] if kind == "WORD" else []
+               if e.id != exclude.id and e.kind == kind and e.translation
+               and not same_meaning(e.translation, exclude.translation)]
+        fallback = [g for w, g, _ in FALLBACK
+                    if w != exclude.headword and not same_meaning(g, exclude.translation)] if kind == "WORD" else []
         return [g for g in own + fallback if g]
 
     def headwords(self, exclude: EntryCtx, kind: str = "WORD") -> list[str]:
-        own = [e.headword for e in self.entries if e.id != exclude.id and e.kind == kind and not e.is_function_word]
-        return own + ([w for w, _, _ in FALLBACK] if kind == "WORD" else [])
+        own = [e.headword for e in self.entries if e.id != exclude.id and e.kind == kind and not e.is_function_word
+               and not same_meaning(e.translation, exclude.translation)]
+        return own + ([w for w, g, _ in FALLBACK if not same_meaning(g, exclude.translation)] if kind == "WORD" else [])
 
     def translations(self, exclude: Example) -> list[str]:
         out = []
@@ -194,10 +208,13 @@ def conjugate(e: EntryCtx, pool: Pool, rng: random.Random) -> Item | None:
                  "explain": f"{e.headword} · {PERSONS[person]['label']} · {TENSES[tense]['label']}: {accept[0]}."}, e)
 
 
-def cloze(e: EntryCtx, pool: Pool, rng: random.Random) -> Item | None:
+def cloze(e: EntryCtx, pool: Pool, rng: random.Random, own: bool = False) -> Item | None:
+    """own: only sentences the learner saved."""
     if e.is_function_word:
         return None
     if e.kind == "PHRASE":
+        if own:
+            return None
         content = [w for w in e.phrase_words if w.get("pos") != "FUNCTION"]
         if len(e.phrase_words) < 2 or not content:
             return None
@@ -205,7 +222,8 @@ def cloze(e: EntryCtx, pool: Pool, rng: random.Random) -> Item | None:
         split = _find(e.headword, word["surface"])
         if not split:
             return None
-        hint = word["lemma"] if word.get("pos") == "VERB" else None
+        # "para llevar": the infinitive is the answer itself, so it can't be the hint.
+        hint = word["lemma"] if word.get("pos") == "VERB" and word["lemma"] != normalize(word["surface"]) else None
         if not hint and not e.translation:
             return None
         before, answer, after = split
@@ -221,6 +239,8 @@ def cloze(e: EntryCtx, pool: Pool, rng: random.Random) -> Item | None:
     forms = e.all_forms() if e.is_verb else {e.headword, f"{e.headword}s", f"{e.headword}es", *(f for f, _ in e.forms)}
     candidates = []
     for x in e.examples:
+        if own and x.source != "LEARNER":
+            continue
         for t in tokens(x.es):
             # For a verb the hint is the infinitive, so blanking the infinitive itself would give it away.
             if t in forms and (not e.is_verb or t != e.headword):
@@ -239,11 +259,13 @@ def cloze(e: EntryCtx, pool: Pool, rng: random.Random) -> Item | None:
         cells = [c for c in cells_for(e.table, e.headword, answer.casefold()) if c.tense in TENSES]
         tense = cells[0].tense if cells else None
     else:
-        hint, skill, explain = short_gloss(e.translation), "VOCABULARY", None
+        hint, skill = short_gloss(e.translation), "VOCABULARY"
         if not hint:
             return None
+        explain = f"{e.headword} means “{hint}”."
     return Item("CLOZE", "WRITING", skill, "Fill in the missing word.",
-                {"input": "text", "cloze": {"before": before, "after": after}, "hint": hint, "translation": x.en},
+                {"input": "text", "cloze": {"before": before, "after": after}, "hint": hint, "translation": x.en,
+                 **({"saved": x.saved} if x.saved else {})},
                 {"check": "typed", "accept": [answer], "display": answer, "explain": explain or f"The sentence is “{x.es}”.",
                  "tense": tense}, e)
 

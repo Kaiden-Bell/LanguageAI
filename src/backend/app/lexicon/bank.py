@@ -9,9 +9,9 @@ import sqlite3
 from datetime import datetime, timezone
 
 from .. import db
-from .analyze import TermAnalysis, WordAnalysis, analyze, normalize, tokens
-from .parse import parse_term
-from .grammar_terms import CORE_TENSES, FUNCTION_GLOSS, PERSONS, TENSES, describe_form
+from .analyze import TermAnalysis, WordAnalysis, analyze, cut, normalize, plain, read_as_noun, tokens
+from .parse import ParsedTerm, parse_term
+from .grammar_terms import CORE_TENSES, FUNCTION_GLOSS, PERSONS, TENSES, describe_form, FUNCTION_WORDS
 from .sources import ATTRIBUTION
 from .verbs import VerbData
 
@@ -90,19 +90,31 @@ def _set_meaning(conn, entry_id: int, meaning: str | None) -> None:
                      (meaning[:200], entry_id))
 
 
+def names_a_noun(analysis: TermAnalysis) -> bool:
+    """"la maleta" is the word maleta, not a phrase to learn. "la extraño" (I miss her) is one."""
+    content = analysis.content_words
+    return (analysis.kind == "PHRASE" and len(content) == 1 and content[0].pos != "VERB"
+            and all(w.is_content or w.surface in _ARTICLES for w in analysis.words))
+
+
 def ingest_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, concept_id: int, text: str,
-                now: str | None = None, *, keep_phrase: bool = True) -> list[int]:
+                now: str | None = None, *, keep_phrase: bool = True, meaning: str | None = None) -> list[int]:
     """Add one logged term to the bank. Returns entry ids.
 
     The typed text is parsed first (parse.py): a label like "phrase:" is dropped, an English meaning
     after a dash becomes the learner's translation, and English words never become entries. A phrase
     gets its own entry plus one per content word; with keep_phrase=False only the words are kept.
+
+    With a meaning, the learner has already said which side is the Spanish, so nothing is guessed.
     """
     now = now or db.utc_timestamp()
-    parsed = parse_term(text, verbs)
+    parsed = ParsedTerm(text, meaning, None) if meaning else parse_term(text, verbs)
     if parsed.is_english:
         return []
     analysis: TermAnalysis = analyze(parsed.spanish, verbs)
+    read_as_noun(analysis, parsed.meaning)
+    if meaning and analysis.head and analysis.head.pos == "ENGLISH":
+        analysis.head.pos = None  # "once" is eleven here: they said so
     if not analysis.content_words:
         if analysis.kind == "WORD" and analysis.words and analysis.words[0].pos != "ENGLISH":
             pass  # a single function word the learner chose to study ("pero"): keep it
@@ -120,6 +132,8 @@ def ingest_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, concept
             _set_meaning(conn, entry_id, parsed.meaning)  # the meaning of the dictionary form itself
         return [entry_id]
 
+    noun = names_a_noun(analysis)
+    keep_phrase = keep_phrase and not noun
     ids: list[int] = []
     if keep_phrase:
         phrase_concept = _concept(conn, PHRASE_CATEGORY, analysis.text)
@@ -135,6 +149,8 @@ def ingest_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, concept
         if keep_phrase:
             _link(conn, entry_id, concept_id, "IN_PHRASE")
         ids.append(entry_id)
+    if noun:
+        _set_meaning(conn, ids[0], parsed.meaning)
     return ids
 
 
@@ -149,18 +165,22 @@ def add_manual(conn: sqlite3.Connection, verbs: VerbData, user_id: int, text: st
         return {"text": text, "skipped": "It reads as English, so there is no Spanish to add."}
     newest = conn.execute("SELECT COALESCE(MAX(id), 0) FROM bank_entries WHERE user_id = ?", (user_id,)).fetchone()[0]
     concept_id = _concept(conn, MANUAL_CATEGORY, normalize(parsed.spanish))
-    analysis = analyze(parsed.spanish, verbs)
-    # "la maleta" typed into a list of words is the word maleta, not a phrase to learn.
-    article_noun = (analysis.kind == "PHRASE" and len(analysis.content_words) == 1
-                    and all(w.is_content or w.surface in _ARTICLES for w in analysis.words))
-    ids = ingest_term(conn, verbs, user_id, concept_id, text, now, keep_phrase=not article_noun)
-    if article_noun and ids:
-        _set_meaning(conn, ids[0], parsed.meaning)
+    ids = ingest_term(conn, verbs, user_id, concept_id, text, now)
     if not ids:
         return {"text": text, "skipped": "Only grammar words, so there is nothing to add on its own."}
     row = conn.execute(f"{ENTRY_SELECT} WHERE e.id = ?", (ids[0],)).fetchone()
     return {"text": text, "entry_id": row["id"], "headword": row["headword"], "kind": row["kind"],
             "typed": normalize(parsed.spanish), "merged": ids[0] <= newest, "words": len(ids) - 1 if row["kind"] == "PHRASE" else 0}
+
+
+def set_user_translation(conn: sqlite3.Connection, entry_id: int, meaning: str | None) -> None:
+    """The learner's own meaning for an entry; None goes back to the dictionary's. The dictionary form can
+    hold the meaning it was logged with as well, which would go on showing on the word's page."""
+    conn.execute("UPDATE bank_entries SET user_translation = ? WHERE id = ?", (meaning, entry_id))
+    conn.execute(
+        "UPDATE bank_forms SET analysis_json = json_remove(analysis_json, '$.meaning') WHERE bank_entry_id = ?"
+        " AND form = (SELECT l.lemma FROM bank_entries e JOIN lexemes l ON l.id = e.lexeme_id WHERE e.id = ?)",
+        (entry_id, entry_id))
 
 
 def remove_manual(conn: sqlite3.Connection, user_id: int, entry_id: int) -> bool:
@@ -189,14 +209,15 @@ def remove_manual(conn: sqlite3.Connection, user_id: int, entry_id: int) -> bool
 def ingest_missing(conn: sqlite3.Connection, verbs: VerbData) -> int:
     """Backfill: every logged term that isn't in the bank yet (terms saved before it existed)."""
     rows = conn.execute(
-        "SELECT ss.user_id, st.concept_id, st.original_text, ss.created_at FROM study_terms st"
+        "SELECT ss.user_id, st.concept_id, st.original_text, st.meaning, ss.created_at FROM study_terms st"
         " JOIN study_sessions ss ON ss.id = st.study_session_id"
         " WHERE NOT EXISTS (SELECT 1 FROM bank_entry_concepts b WHERE b.concept_id = st.concept_id)"
         " ORDER BY st.id"
     ).fetchall()
     with conn:
         for r in rows:
-            ingest_term(conn, verbs, r["user_id"], r["concept_id"], r["original_text"], r["created_at"])
+            ingest_term(conn, verbs, r["user_id"], r["concept_id"], r["original_text"], r["created_at"],
+                        meaning=r["meaning"])
     return len(rows)
 
 
@@ -208,7 +229,7 @@ def reparse_all(conn: sqlite3.Connection, verbs: VerbData) -> int:
     changed = 0
     with conn:
         terms = conn.execute(
-            "SELECT DISTINCT ss.user_id, st.concept_id, st.original_text, ss.created_at FROM study_terms st"
+            "SELECT DISTINCT ss.user_id, st.concept_id, st.original_text, st.meaning, ss.created_at FROM study_terms st"
             " JOIN study_sessions ss ON ss.id = st.study_session_id ORDER BY st.id"
         ).fetchall()
         for t in terms:
@@ -219,7 +240,8 @@ def reparse_all(conn: sqlite3.Connection, verbs: VerbData) -> int:
             old_kinds = {r["id"]: r["kind"] for r in conn.execute(
                 f"SELECT id, kind FROM bank_entries WHERE id IN ({','.join('?' * len(old))})", old)} if old else {}
             conn.execute("DELETE FROM bank_entry_concepts WHERE concept_id = ?", (t["concept_id"],))
-            new = ingest_term(conn, verbs, t["user_id"], t["concept_id"], t["original_text"], t["created_at"])
+            new = ingest_term(conn, verbs, t["user_id"], t["concept_id"], t["original_text"], t["created_at"],
+                              meaning=t["meaning"])
             new_phrase = next((i for i in new if conn.execute(
                 "SELECT kind FROM bank_entries WHERE id = ?", (i,)).fetchone()["kind"] == "PHRASE"), None)
             for entry_id, kind in old_kinds.items():
@@ -239,6 +261,55 @@ def reparse_all(conn: sqlite3.Connection, verbs: VerbData) -> int:
             " (SELECT 1 FROM bank_entry_concepts b WHERE b.bank_entry_id = bank_entries.id)"
         )
     return changed
+
+
+def _reread(word: dict, verbs: VerbData) -> dict | None:
+    """A saved reading of a word whose form is now read as another verb, or None if it still stands."""
+    if word.get("pos") != "VERB":
+        return None
+    head = analyze(word["surface"], verbs).head
+    if head is None or head.pos != "VERB" or word["lemma"] not in head.alternatives:
+        return None
+    return {**word, **head.to_json()}
+
+
+def regroup_verbs(conn: sqlite3.Connection, verbs: VerbData) -> int:
+    """One-time repair after rare verbs stopped winning: forms filed under one join the verb they belong to,
+    with their practice history and quiz answers. Returns how many forms moved."""
+    if not verbs.available:
+        return 0
+    moved = 0
+    with conn:
+        forms = conn.execute(
+            "SELECT f.bank_entry_id, f.form, f.analysis_json, f.first_seen_at, e.kind, e.user_id, e.created_at"
+            " FROM bank_forms f JOIN bank_entries e ON e.id = f.bank_entry_id").fetchall()
+        for f in forms:
+            entry_id, saved = f["bank_entry_id"], json.loads(f["analysis_json"])
+            this_form = (entry_id, f["form"])
+            if f["kind"] == "PHRASE":
+                words = saved.get("words", [])
+                reread = [_reread(w, verbs) or w for w in words]
+                if reread != words:
+                    conn.execute("UPDATE bank_forms SET analysis_json = ? WHERE bank_entry_id = ? AND form = ?",
+                                 (json.dumps({**saved, "words": reread}, ensure_ascii=False), *this_form))
+                continue
+            word = _reread(saved, verbs)
+            if word is None:
+                continue
+            target = ensure_word_entry(conn, f["user_id"], ensure_lexeme(conn, word["lemma"], "VERB"), f["created_at"])
+            if target == entry_id:
+                continue
+            _form(conn, target, f["form"], word, f["first_seen_at"])
+            conn.execute("DELETE FROM bank_forms WHERE bank_entry_id = ? AND form = ?", this_form)
+            conn.execute("INSERT OR IGNORE INTO bank_entry_concepts (bank_entry_id, concept_id, role)"
+                         " SELECT ?, concept_id, role FROM bank_entry_concepts WHERE bank_entry_id = ?", (target, entry_id))
+            moved += 1
+            # Emptied, the wrong entry goes. With other forms left it is a verb they did log, and keeps its history.
+            if not conn.execute("SELECT 1 FROM bank_forms WHERE bank_entry_id = ?", (entry_id,)).fetchone():
+                _merge_stats(conn, target, entry_id)
+                conn.execute("UPDATE assessment_items SET bank_entry_id = ? WHERE bank_entry_id = ?", (target, entry_id))
+                conn.execute("DELETE FROM bank_entries WHERE id = ?", (entry_id,))
+    return moved
 
 
 def forget_terms(conn: sqlite3.Connection, user_id: int, concept_ids: list[int]) -> int:
@@ -370,14 +441,15 @@ def list_entries(conn: sqlite3.Connection, user_id: int, q: str = "", kind: str 
     term = normalize(q)
     infinitives: list[str] = []
     if term:
-        like = f"%{term}%"
+        like = f"%{plain(term)}%"
+        conn.create_function("PLAIN", 1, plain, deterministic=True)
         if verbs and len(tokens(term)) == 1:
             infinitives = list(dict.fromkeys(verbs.infinitives_for(term)))
         verb_match = f" OR l.lemma IN ({','.join('?' * len(infinitives))})" if infinitives else ""
         where.append(
-            "(LOWER(COALESCE(l.lemma, e.phrase_text)) LIKE ? OR LOWER(COALESCE(e.user_translation, '')) LIKE ?"
-            " OR LOWER(COALESCE(e.auto_translation, '')) LIKE ? OR LOWER(COALESCE(l.senses_json, '')) LIKE ?"
-            f" OR EXISTS (SELECT 1 FROM bank_forms f WHERE f.bank_entry_id = e.id AND f.form LIKE ?){verb_match})"
+            "(PLAIN(COALESCE(l.lemma, e.phrase_text)) LIKE ? OR PLAIN(COALESCE(e.user_translation, '')) LIKE ?"
+            " OR PLAIN(COALESCE(e.auto_translation, '')) LIKE ? OR LOWER(COALESCE(l.senses_json, '')) LIKE ?"
+            f" OR EXISTS (SELECT 1 FROM bank_forms f WHERE f.bank_entry_id = e.id AND PLAIN(f.form) LIKE ?){verb_match})"
         )
         args += [like] * 5 + infinitives
     order = {
@@ -390,23 +462,40 @@ def list_entries(conn: sqlite3.Connection, user_id: int, q: str = "", kind: str 
         f"SELECT COUNT(*) FROM bank_entries e LEFT JOIN lexemes l ON l.id = e.lexeme_id{clause}", args
     ).fetchone()[0]
     rows = conn.execute(f"{ENTRY_SELECT}{clause} ORDER BY {order} LIMIT ? OFFSET ?", [*args, limit, offset]).fetchall()
+    own = [(r[0], tokens(r[0])) for r in conn.execute(
+        "SELECT st.sentence_text FROM study_sentences st JOIN study_sessions ss ON ss.id = st.study_session_id"
+        " WHERE ss.user_id = ? ORDER BY st.id DESC", (user_id,))]
     out = []
     for r in rows:
         s = summary(conn, r)
+        s["sentence"] = _own_sentence(verbs, r, s["forms_seen"], own)
         s["matched_form"] = _matched_form(conn, r, term, infinitives) if term else None
         out.append(s)
     return total, out
 
 
+def _own_sentence(verbs: VerbData | None, row: sqlite3.Row, met: list[str], own: list[tuple[str, list[str]]]) -> str | None:
+    """Their newest sentence with this word: in a form they logged if there is one, in any form if not."""
+    if row["kind"] == "PHRASE":
+        needle = f" {' '.join(tokens(row['phrase_text']))} "
+        return next((text for text, words in own if needle in f" {' '.join(words)} "), None)
+    logged = {row["lemma"], *met}
+    found = next((text for text, words in own if logged & set(words)), None)
+    if found or not verbs or not own:
+        return found
+    forms = _all_forms(verbs, row, met) - FUNCTION_WORDS
+    return next((text for text, words in own if forms & set(words)), None)
+
+
 def _matched_form(conn: sqlite3.Connection, row: sqlite3.Row, term: str, infinitives: list[str]) -> str | None:
     """The form the search found inside a word entry, when it isn't the headword itself."""
-    if row["kind"] != "WORD" or term in row["headword"]:
+    if row["kind"] != "WORD" or plain(term) in plain(row["headword"]):
         return None
     forms = [r[0] for r in conn.execute("SELECT form FROM bank_forms WHERE bank_entry_id = ? ORDER BY first_seen_at",
                                         (row["id"],))]
     if term in forms or row["lemma"] in infinitives:
         return term
-    return next((f for f in forms if term in f and f != row["headword"]), None)
+    return next((f for f in forms if plain(term) in plain(f) and f != row["headword"]), None)
 
 
 def counts(conn: sqlite3.Connection, user_id: int) -> dict[str, int]:
@@ -491,22 +580,23 @@ def detail(conn: sqlite3.Connection, verbs: VerbData, user_id: int, entry_id: in
 
     # The learner's own sentences that use this word or phrase, and for each form met, the sentences
     # (yours first, then dictionary examples) that use that exact form.
-    forms_set = _all_forms(verbs, row, seen)
+    if row["kind"] == "PHRASE":
+        targets = {tuple(tokens(row["phrase_text"]))}
+    else:
+        # "para" is a form of parar, but in a sentence it is nearly always the little word.
+        targets = {(f,) for f in (_all_forms(verbs, row, seen) - FUNCTION_WORDS) | set(seen) | {row["lemma"]}}
     mine = []
     per_form: dict[str, list[dict]] = {f["form"]: [] for f in forms}
     for s in conn.execute(
-        "SELECT st.sentence_text, ss.id AS session_id, ss.created_at FROM study_sentences st"
+        "SELECT st.sentence_text, ss.id AS session_id, ss.created_at, ss.context_text FROM study_sentences st"
         " JOIN study_sessions ss ON ss.id = st.study_session_id WHERE ss.user_id = ? ORDER BY ss.id DESC",
         (user_id,),
     ):
         text = s["sentence_text"]
         words = tokens(text)
-        if row["kind"] == "PHRASE":
-            hit = f" {' '.join(tokens(row['phrase_text']))} " in f" {' '.join(words)} "
-        else:
-            hit = bool(forms_set & set(words))
-        if hit and len(mine) < 10:
-            mine.append(dict(s))
+        parts = cut(text, targets)
+        if any(p["hit"] for p in parts) and len(mine) < 10:
+            mine.append({**dict(s), "parts": parts})
         for form, found in per_form.items():
             if len(found) < FORM_SENTENCES and form in words:
                 found.append({"es": text, "en": None, "source": "YOURS"})

@@ -195,6 +195,27 @@ def test_listening_options_sound_different(verbs):
         assert len(plain) == len(set(plain)) and item.payload["tts"] in item.payload["options"]
 
 
+def test_no_wrong_option_is_also_right():
+    # "lejos" is a fallback word itself, glossed "far away".
+    lejos = entry(1, "lejos", translation="far")
+    entries = [lejos, entry(2, "distante", translation="distant; far"), entry(3, "maleta", translation="suitcase")]
+    pool = templates.Pool(entries)
+    for seed in range(40):
+        rng = random.Random(seed)
+        assert not {"far away", "distant"} & set(templates.meaning_mc(lejos, pool, rng).payload["options"])
+        assert "distante" not in templates.reverse_mc(lejos, pool, rng).payload["options"]
+
+
+def test_phrase_cloze_never_hints_the_answer(verbs):
+    """In "para llevar" the infinitive is the missing word."""
+    phrase = entry(6, "para llevar", kind="PHRASE", translation="to go",
+                   phrase_words=[{"surface": "para", "lemma": "para", "pos": "FUNCTION"},
+                                 {"surface": "llevar", "lemma": "llevar", "pos": "VERB"}])
+    item = build("CLOZE", phrase, [phrase])
+    assert item.answer["display"] == "llevar" and item.payload["hint"] is None
+    assert item.payload["translation"] == "to go"
+
+
 def test_scramble_shuffles_and_phrases_never_get_free_writing(verbs):
     entries = bank(verbs)
     item = build("SCRAMBLE", entries[3], entries)

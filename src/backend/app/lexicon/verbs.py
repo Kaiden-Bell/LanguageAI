@@ -14,6 +14,14 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
+# Real verbs hardly anyone uses, whose forms are also those of an everyday one: "eres" is ser, not erar.
+_RARE = frozenset(("erar", "hacendar", "veer"))
+# Where two everyday verbs share a form, the one people nearly always mean.
+_USUALLY = {
+    "creo": "creer", "crees": "creer", "cree": "creer", "creemos": "creer", "creen": "creer",
+    "siento": "sentir", "sientes": "sentir", "siente": "sentir", "sienten": "sentir",
+}
+
 
 @dataclass(frozen=True)
 class FormMatch:
@@ -50,10 +58,13 @@ class VerbData:
         return json.loads(rows[0][0]) if rows else None
 
     def infinitives_for(self, form: str) -> list[str]:
-        return [r[0] for r in self._query(
+        """Every verb this can be a form of, the likeliest first."""
+        form = form.casefold()
+        found = [r[0] for r in self._query(
             "SELECT v.infinitive FROM forms f JOIN verbs v ON v.id = f.verb_id WHERE f.form = ? ORDER BY v.predicted, v.id",
-            (form.casefold(),),
+            (form,),
         )]
+        return sorted(found, key=lambda verb: (verb != _USUALLY.get(form), verb in _RARE))
 
     def matches(self, form: str) -> list[FormMatch]:
         """Every (infinitive, tense, person) this exact form can be. 'fui' -> ir and ser, preterite yo."""

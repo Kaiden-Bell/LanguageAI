@@ -10,7 +10,7 @@ export function PreviewChip({ preview }: { preview: LookupPreview | null }) {
   } else if (preview.kind === 'PHRASE') {
     chip = <>
       {preview.meaning ? <>Your meaning: “{preview.meaning}”</> : preview.translation && <>“{preview.translation}”</>}
-      {preview.words.length > 0 && <> · words: <span lang="es">{preview.words.map((w) => w.lemma).join(', ')}</span></>}
+      {preview.words.length > 0 && <>{(preview.meaning || preview.translation) && ' · '}words: <span lang="es">{preview.words.map((w) => w.lemma).join(', ')}</span></>}
     </>
   } else if (word && (word.translation || word.lemma !== word.surface || word.forms.length || preview.meaning)) {
     chip = (

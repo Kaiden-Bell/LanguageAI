@@ -1,32 +1,48 @@
-.analytics-header {
+.p-section {
+  margin-top: 3rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.p-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1.25rem;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
 }
 
-.analytics-header .seg button {
+.p-head h2 {
+  font-size: 1.6rem;
+}
+
+.p-head .seg button {
   padding-inline: clamp(0.6rem, 2vw, 1.25rem);
 }
 
-.analytics-header .seg button:focus-visible {
+.p-head .seg button:focus-visible {
   outline-offset: -4px;
   outline-color: currentColor;
+}
+
+.p-rank {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem clamp(2rem, 6vw, 6rem);
+  margin-top: 1rem;
+}
+
+.p-rank h1 {
+  font-size: clamp(2.2rem, 5vw, 3.2rem);
+  margin-bottom: 0.4rem;
 }
 
 .analytics-totals {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.25rem 0;
-  margin: 0 0 2rem;
-  padding: 1.4rem 0;
-  border-block: 1px solid var(--line);
-}
-
-.analytics-totals > div + div {
-  border-left: 1px solid var(--line);
-  padding-left: clamp(1rem, 2.5vw, 2.25rem);
+  gap: 1.25rem 1.5rem;
+  margin: 0 0 2.5rem;
 }
 
 .analytics-totals dt {
@@ -34,38 +50,20 @@
   font-size: 0.94rem;
 }
 
-.analytics-totals dd,
-.rank-history h3 {
-  margin: 0.35rem 0 0;
+.analytics-totals dd {
+  margin: 0.2rem 0 0;
   font: 400 clamp(1.55rem, 2.6vw, 2.2rem)/1.2 var(--font-display);
 }
 
 .analytics-charts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
+  gap: 2.5rem 3.5rem;
 }
 
-/* The charts and milestones sit below the scene on a solid background. */
-.analytics-chart,
-.analytics-rank {
-  backdrop-filter: none;
-}
-
-.analytics-chart {
-  padding: 1.4rem clamp(1.25rem, 2vw, 2rem) 1.15rem;
-}
-
-.analytics-chart .card-head,
-.analytics-rank .card-head {
-  border: 0;
-  margin: 0 0 1.5rem;
-  padding: 0;
-}
-
-.analytics-chart .card-head h2,
-.analytics-rank .card-head h2 {
-  font-size: 0.95rem;
+.p-chart h3 {
+  font: 600 1rem/1.4 var(--font-ui);
+  margin-bottom: 1.25rem;
 }
 
 .chart-grid {
@@ -142,16 +140,6 @@
   margin-block: 2rem;
 }
 
-.analytics-rank {
-  margin-top: 1.25rem;
-}
-
-.rank-history {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2rem clamp(2rem, 6vw, 6rem);
-}
-
 .milestones {
   list-style: none;
   padding: 0;
@@ -213,26 +201,32 @@
   font-size: 0.875rem;
 }
 
+.skill-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 3.5rem;
+}
+
 @media (max-width: 760px) {
   .analytics-totals {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .analytics-totals > div:nth-child(odd) {
-    border: 0;
-    padding-left: 0;
-  }
-
   .analytics-charts,
-  .rank-history {
+  .p-rank,
+  .skill-columns {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .analytics-header .seg {
+  .p-section {
+    margin-top: 2.25rem;
+  }
+
+  .p-head .seg {
     width: 100%;
   }
 
-  .analytics-header .seg button {
+  .p-head .seg button {
     flex: 1;
     padding-inline: 0.2rem;
     font-size: 0.875rem;
