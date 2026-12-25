@@ -52,7 +52,9 @@ def create_app(
                 bank.reparse_all(conn, app.state.verbs)
                 with conn:
                     conn.execute("DELETE FROM pending_jobs WHERE name = 'reparse_word_bank'")
-            if conn.execute("SELECT 1 FROM pending_jobs WHERE name = 'regroup_forms'").fetchone():
+            # Without the verb tables nothing could be moved, so the job waits for them.
+            if app.state.verbs.available and conn.execute(
+                    "SELECT 1 FROM pending_jobs WHERE name = 'regroup_forms'").fetchone():
                 bank.regroup_forms(conn, app.state.verbs)
                 with conn:
                     conn.execute("DELETE FROM pending_jobs WHERE name = 'regroup_forms'")

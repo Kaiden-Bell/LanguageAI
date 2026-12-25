@@ -264,7 +264,9 @@ def reparse_all(conn: sqlite3.Connection, verbs: VerbData) -> int:
 
 def _reread(saved: dict, now: WordAnalysis) -> dict | None:
     """A saved verb reading brought up to date, or None if it still stands."""
-    if saved.get("pos") != "VERB" or saved["lemma"] == now.lemma or saved["lemma"] not in now.alternatives:
+    if saved.get("pos") != "VERB" or saved["lemma"] == now.lemma:
+        return None
+    if saved["lemma"] not in now.alternatives and now.pos != "FUNCTION":
         return None
     return {**saved, **now.to_json()}
 
@@ -284,7 +286,7 @@ def regroup_forms(conn: sqlite3.Connection, verbs: VerbData) -> int:
             entry_id, form, saved = f["bank_entry_id"], f["form"], json.loads(f["analysis_json"])
             if f["kind"] == "PHRASE":
                 words = saved.get("words", [])
-                now = analyze(form, verbs).words
+                now = analyze(form, verbs, f["user_translation"]).words
                 reread = [_reread(w, n) or w for w, n in zip(words, now)] if len(words) == len(now) else words
                 if reread != words:
                     conn.execute("UPDATE bank_forms SET analysis_json = ? WHERE bank_entry_id = ? AND form = ?",
@@ -301,10 +303,15 @@ def _regroup_word_form(conn, verbs: VerbData, f: sqlite3.Row, saved: dict) -> bo
         "SELECT b.concept_id, b.role, c.token FROM bank_entry_concepts b JOIN concepts c ON c.id = b.concept_id"
         " WHERE b.bank_entry_id = ?", (entry_id,))]
     logged = [(concept, role, p) for concept, role, p in logged if form in tokens(p.spanish)]
-    meaning = saved.get("meaning") or f["user_translation"]
+    meaning = saved.get("meaning") or f["user_translation"] or ""
+    if not saved.get("meaning") and meaning.casefold().startswith("to "):
+        meaning = ""  # what the infinitive means, which says nothing about this form
+    phrases = {r["phrase_text"]: r["user_translation"] for r in conn.execute(
+        "SELECT phrase_text, user_translation FROM bank_entries WHERE user_id = ? AND kind = 'PHRASE'", (f["user_id"],))}
     going, word = [], None
     for concept, role, parsed in logged or [(None, None, ParsedTerm(form, None, None))]:
-        reading = next(w for w in analyze(parsed.spanish, verbs, parsed.meaning or meaning).words if w.surface == form)
+        said = parsed.meaning or phrases.get(normalize(parsed.spanish)) or meaning
+        reading = next(w for w in analyze(parsed.spanish, verbs, said).words if w.surface == form)
         if better := _reread(saved, reading):
             word = better
             going.append((concept, role, tokens(parsed.spanish)))
@@ -315,6 +322,8 @@ def _regroup_word_form(conn, verbs: VerbData, f: sqlite3.Row, saved: dict) -> bo
     if target == entry_id:
         return False
     _form(conn, target, form, word, f["first_seen_at"])
+    if form == word["lemma"]:
+        _set_meaning(conn, target, saved.get("meaning"))
     for concept, role, words in going:
         if concept is None:
             continue
@@ -325,6 +334,8 @@ def _regroup_word_form(conn, verbs: VerbData, f: sqlite3.Row, saved: dict) -> bo
         return True  # also logged somewhere it really is the verb
     conn.execute("DELETE FROM bank_forms WHERE bank_entry_id = ? AND form = ?", (entry_id, form))
     if not others:
+        if word["pos"] != "VERB" and (f["user_translation"] or "").casefold().startswith("to "):
+            conn.execute("UPDATE bank_entries SET user_translation = NULL WHERE id = ?", (entry_id,))  # the infinitive's
         _absorb(conn, target, entry_id)
     return True
 
