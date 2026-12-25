@@ -118,11 +118,12 @@ def _clitic_suffixes(word: str, n: int):
                     yield (first, second)
 
 
-def _analyze_word(word: str, previous: str | None, in_phrase: bool, verbs: VerbData, as_verb: bool) -> WordAnalysis:
+def _analyze_word(word: str, before: list[str], in_phrase: bool, verbs: VerbData, as_verb: bool) -> WordAnalysis:
     if word in FUNCTION_WORDS and not as_verb:
         return WordAnalysis(word, word, "FUNCTION")
     if is_english_word(word, verbs):
         return WordAnalysis(word, word, "ENGLISH")  # kept as context, never a word to learn
+    previous = before[-1] if before else None
     matches = [] if previous in _DETERMINERS else verbs.matches(word)
     clitics: list[str] = []
     if not matches and previous not in _DETERMINERS and len(word) > 4:
@@ -130,7 +131,8 @@ def _analyze_word(word: str, previous: str | None, in_phrase: bool, verbs: VerbD
     if not matches:
         return WordAnalysis(word, word, "FUNCTION" if word in FUNCTION_WORDS else None)
     infinitives = list(dict.fromkeys(m.infinitive for m in matches))
-    if not as_verb and not clitics and is_not_the_verb(word, previous, in_phrase):
+    if not as_verb and not clitics and is_not_the_verb(
+            word, before, in_phrase, any(m.tense.startswith("subj") for m in matches)):
         return WordAnalysis(word, word, None, alternatives=infinitives)
     lemma = infinitives[0]
     return WordAnalysis(
@@ -142,7 +144,26 @@ def _analyze_word(word: str, previous: str | None, in_phrase: bool, verbs: VerbD
 
 # "la compra": these also stand before a noun, so the learner's meaning is what tells the two apart.
 _ALSO_PRONOUNS = frozenset(("la", "los", "las"))
-_ENGLISH_PRONOUNS = frozenset("i you he she it we they me him her us them".split())
+_SUBJECTS = frozenset("i you he she it we they".split())
+_OBJECTS = frozenset("me you him her it us them".split())
+_BE = frozenset("m s re am is are".split())
+# "to stop" is a verb. "to, for" and "to the" are not.
+_TO_VERB = re.compile(r"\s*to\s+(?!(?:the|a|an|for|from|me|you|him|her|it|us|them)\b)\w", re.IGNORECASE)
+
+
+def _means_a_verb(meaning: str, with_object: bool) -> bool:
+    english = tokens(meaning)
+    if not english:
+        return False
+    if english[0] in _SUBJECTS:
+        if len(english) == 1:
+            return False
+        if english[1] not in _BE:
+            return True
+        # "I'm working", but not "it's nothing" or "it's one o'clock".
+        return len(english) > 2 and english[2].endswith("ing") and not english[2].endswith("thing")
+    return bool(_TO_VERB.match(meaning)) or (
+        with_object and english[0] not in ("the", "a", "an") and bool(_OBJECTS & set(english)))
 
 
 def analyze(text: str, verbs: VerbData, meaning: str | None = None) -> TermAnalysis:
@@ -151,12 +172,9 @@ def analyze(text: str, verbs: VerbData, meaning: str | None = None) -> TermAnaly
     words = tokens(text)
     kind = "PHRASE" if len(words) > 1 else "WORD"
     one_word = kind == "WORD" or (len(words) == 2 and words[0] in _ALSO_PRONOUNS)
-    english = tokens(meaning or "")
-    as_verb = one_word and (bool(_ENGLISH_PRONOUNS & set(english)) or (len(english) > 1 and english[0] == "to"))
-    out, previous = [], None
-    for word in words:
-        out.append(_analyze_word(word, previous, kind == "PHRASE", verbs, as_verb and word not in _ALSO_PRONOUNS))
-        previous = word
+    as_verb = one_word and _means_a_verb(meaning or "", with_object=kind == "PHRASE")
+    out = [_analyze_word(word, words[:i], kind == "PHRASE", verbs, as_verb and word not in _ALSO_PRONOUNS)
+           for i, word in enumerate(words)]
     if meaning and kind == "PHRASE" and one_word and not as_verb:
         _read_as_noun(out[1])
     return TermAnalysis(normalize(text), kind, out)
