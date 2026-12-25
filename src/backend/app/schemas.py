@@ -15,7 +15,7 @@ ACTIVITY_TYPES = ("READING", "LISTENING", "WATCHING", "WRITING", "SPEAKING", "FL
 _BAD_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
-def _no_control_chars(value: str) -> str:
+def no_control_chars(value: str) -> str:
     if _BAD_CHARS.search(value):
         raise ValueError("contains unsupported control characters")
     return value
@@ -50,13 +50,13 @@ class StudySessionIn(BaseModel):
     @field_validator("context_text")
     @classmethod
     def _context_clean(cls, value: str) -> str:
-        return _no_control_chars(value)
+        return no_control_chars(value)
 
     @field_validator("terms", "sentences")
     @classmethod
     def _items_clean(cls, values: list[str]) -> list[str]:
         for value in values:
-            _no_control_chars(value)
+            no_control_chars(value)
         return values
 
     @model_validator(mode="after")
@@ -66,7 +66,7 @@ class StudySessionIn(BaseModel):
         if not set(self.meanings) <= set(self.terms):
             raise ValueError("meanings must be for terms from this session")
         for meaning in self.meanings.values():
-            _no_control_chars(meaning)
+            no_control_chars(meaning)
         return self
 
     @field_validator("terms")
@@ -98,7 +98,7 @@ class StudySessionPatch(BaseModel):
     @model_validator(mode="after")
     def _clean(self):
         for value in [*(self.sentences or []), self.context_text or "", *(m.meaning for m in self.meanings)]:
-            _no_control_chars(value)
+            no_control_chars(value)
         return self
 
 
@@ -209,7 +209,7 @@ class AnswerIn(BaseModel):
     @field_validator("text")
     @classmethod
     def _text_clean(cls, value: str) -> str:
-        return _no_control_chars(value)
+        return no_control_chars(value)
 
 
 class CreateAssessmentIn(BaseModel):

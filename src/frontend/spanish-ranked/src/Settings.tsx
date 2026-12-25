@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { api, ApiError, type Theme, type UserSettings } from './api'
+import { api, ApiError, type ApiKey, type Theme, type UserSettings } from './api'
+import { onDay } from './dates'
 import { useRecorder } from './recorder'
 import { DEFAULT_RATE, useSpanishVoice } from './speech'
 import './Settings.css'
@@ -107,6 +108,109 @@ function SignOutOthers() {
       </div>
       <button className="btn" onClick={run} disabled={busy}>{busy ? 'Signing out…' : 'Sign out other devices'}</button>
     </div>
+  )
+}
+
+/** Keys for scripts and assistants (docs/API.md). */
+function ApiKeys() {
+  const [keys, setKeys] = useState<ApiKey[] | null>(null)
+  const [name, setName] = useState('')
+  const [made, setMade] = useState<{ id: number; name: string; key: string } | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [revoking, setRevoking] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api.apiKeys(controller.signal).then(setKeys).catch((err) => {
+      if (err.name !== 'AbortError') setError(message(err, 'Could not load your API keys.'))
+    })
+    return () => controller.abort()
+  }, [])
+
+  async function create(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      const { key, ...created } = await api.createApiKey(name)
+      setKeys((old) => [created, ...(old ?? [])])
+      setMade({ id: created.id, name: created.name, key })
+      setCopied(false)
+      setName('')
+    } catch (err) {
+      setError(message(err, 'Could not create the key.'))
+    }
+    setBusy(false)
+  }
+
+  async function revoke(id: number) {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.revokeApiKey(id)
+      setKeys((old) => old && old.filter((k) => k.id !== id))
+      if (made?.id === id) setMade(null)
+      setRevoking(null)
+    } catch (err) {
+      setError(message(err, 'Could not revoke the key.'))
+    }
+    setBusy(false)
+  }
+
+  return (
+    <Section id="st-api" title="API keys">
+      <p className="meta">
+        Let a script or an assistant add words and log study for you. A key can’t delete anything, take quizzes or change settings.
+        Changing your password leaves keys working: revoke the ones you no longer use.
+      </p>
+      <form onSubmit={create} className="settings-form set-key-form">
+        <label className="field">
+          <span>What is it for?</span>
+          <input value={name} maxLength={60} autoComplete="off" placeholder="My assistant" onChange={(e) => setName(e.target.value)} required />
+        </label>
+        <button className="btn" type="submit" disabled={busy || !name.trim()}>Create key</button>
+      </form>
+      {error && <p className="error" role="alert">{error}</p>}
+      {made && (
+        <div className="notice" role="status">
+          <label className="field">
+            <span>Key for {made.name}. Copy it now: it won’t be shown again.</span>
+            <input className="set-key" readOnly value={made.key} onFocus={(e) => e.target.select()} />
+          </label>
+          <div className="actions">
+            {/* Browsers only offer the clipboard over HTTPS or on localhost. */}
+            {navigator.clipboard && (
+              <button type="button" className="btn" onClick={() => navigator.clipboard.writeText(made.key).then(() => setCopied(true), () => {})}>
+                {copied ? 'Copied' : 'Copy key'}
+              </button>
+            )}
+            <button type="button" className="btn ghost" onClick={() => setMade(null)}>Done</button>
+          </div>
+        </div>
+      )}
+      {!!keys?.length && (
+        <ul className="set-keys">
+          {keys.map((k) => (
+            <li key={k.id} className="settings-row">
+              <div>
+                <h3>{k.name}</h3>
+                <p className="meta"><code>{k.prefix}…</code> · {k.last_used_at ? `last used ${onDay(k.last_used_at)}` : 'never used'}</p>
+              </div>
+              {revoking === k.id ? (
+                <span className="actions">
+                  <button type="button" className="btn danger-btn" disabled={busy} onClick={() => revoke(k.id)}>Revoke</button>
+                  <button type="button" className="btn ghost" autoFocus disabled={busy} onClick={() => setRevoking(null)}>Keep it</button>
+                </span>
+              ) : (
+                <button type="button" className="btn ghost" onClick={() => setRevoking(k.id)}>Revoke…<span className="sr"> {k.name}</span></button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
   )
 }
 
@@ -383,6 +487,7 @@ export default function Settings({ username, onSignOut, onMotion, onTheme, onRes
           <PasswordForm />
         </Section>
 
+        <ApiKeys />
         <ResetAll onReset={onReset} />
       </div>
     </>
