@@ -62,7 +62,7 @@ def set_meaning(conn: sqlite3.Connection, verbs: VerbData, user_id: int, session
             conn.execute("UPDATE bank_forms SET analysis_json = ? WHERE bank_entry_id = ? AND form = ?",
                          (json.dumps(analysis, ensure_ascii=False), *key))
         return
-    conn.execute("UPDATE bank_entries SET user_translation = ? WHERE id = ?", (meaning or None, entry_id))
+    bank.set_user_translation(conn, entry_id, meaning or None)
 
 
 class _Entries:

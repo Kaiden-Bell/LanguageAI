@@ -173,6 +173,16 @@ def add_manual(conn: sqlite3.Connection, verbs: VerbData, user_id: int, text: st
             "typed": normalize(parsed.spanish), "merged": ids[0] <= newest, "words": len(ids) - 1 if row["kind"] == "PHRASE" else 0}
 
 
+def set_user_translation(conn: sqlite3.Connection, entry_id: int, meaning: str | None) -> None:
+    """The learner's own meaning for an entry; None goes back to the dictionary's. The dictionary form can
+    hold the meaning it was logged with as well, which would go on showing on the word's page."""
+    conn.execute("UPDATE bank_entries SET user_translation = ? WHERE id = ?", (meaning, entry_id))
+    conn.execute(
+        "UPDATE bank_forms SET analysis_json = json_remove(analysis_json, '$.meaning') WHERE bank_entry_id = ?"
+        " AND form = (SELECT l.lemma FROM bank_entries e JOIN lexemes l ON l.id = e.lexeme_id WHERE e.id = ?)",
+        (entry_id, entry_id))
+
+
 def remove_manual(conn: sqlite3.Connection, user_id: int, entry_id: int) -> bool:
     """Remove a hand-added entry (a typo, a word added by mistake). Refused (False) once a study session
     logged it: then it belongs to that session's history. A phrase takes its words along unless something

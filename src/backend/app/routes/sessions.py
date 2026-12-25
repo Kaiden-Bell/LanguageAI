@@ -153,6 +153,11 @@ def edit_study_session(session_id: int, body: StudySessionPatch, request: Reques
                 notebook.set_meaning(conn, request.app.state.verbs, user.id, session_id, m.term_id, m.entry_id, m.meaning)
         except LookupError:
             raise HTTPException(404, "That word is not in this session.")
+        # An unstarted warm-up may quote what was just corrected. Today builds a new one.
+        conn.execute(
+            "DELETE FROM assessments WHERE user_id = ? AND kind = 'WARMUP' AND status = 'GENERATED' AND NOT EXISTS"
+            " (SELECT 1 FROM assessment_items i WHERE i.assessment_id = assessments.id AND i.response_text IS NOT NULL)",
+            (user.id,))
     row = conn.execute(f"SELECT {_COLUMNS} FROM study_sessions WHERE id = ?", (session_id,)).fetchone()
     return _hydrate(conn, [row])[0]
 
