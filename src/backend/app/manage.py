@@ -15,7 +15,7 @@ from .security import hash_password
 
 
 def reset_owner_password(conn: sqlite3.Connection) -> str | None:
-    """Give the owner a new random one-time password and sign out every device.
+    """Give the owner a new random one-time password, sign out every device and revoke every API key.
 
     Returns the password, or None if there is no owner account yet.
     """
@@ -31,6 +31,7 @@ def reset_owner_password(conn: sqlite3.Connection) -> str | None:
             "DELETE FROM auth_sessions WHERE user_id = (SELECT id FROM users WHERE username = ?)",
             (OWNER_USERNAME,),
         )
+        conn.execute("DELETE FROM api_keys WHERE user_id = (SELECT id FROM users WHERE username = ?)", (OWNER_USERNAME,))
     return password
 
 
@@ -54,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         print("No owner account exists yet; start the app to create one.", file=sys.stderr)
         return 1
     print(f"Sign in as '{OWNER_USERNAME}' with one-time password: {password}")
-    print("You will be asked to change it immediately. All existing sign-ins were ended.")
+    print("You will be asked to change it immediately. All existing sign-ins were ended and API keys revoked.")
     return 0
 
 

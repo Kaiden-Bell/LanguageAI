@@ -16,6 +16,7 @@ from .lexicon.enrich import Enricher, reset_offline
 from .lexicon.sources import LexiconSources
 from .lexicon.verbs import VerbData
 from .owner import announce_bootstrap, bootstrap_owner
+from .routes.api_keys import router as api_keys_router
 from .routes.assessments import router as assessments_router
 from .routes.auth import router as auth_router
 from .routes.bank import router as bank_router
@@ -25,6 +26,7 @@ from .routes.recap import router as recap_router
 from .routes.sessions import router as sessions_router
 from .routes.settings import router as settings_router
 from .routes.system import router as system_router
+from .routes.v1 import router as v1_router
 
 
 def create_app(
@@ -93,6 +95,8 @@ def create_app(
     app.include_router(recap_router)
     app.include_router(boss_router)
     app.include_router(settings_router)
+    app.include_router(api_keys_router)
+    app.include_router(v1_router)
 
     @app.get("/api/health")
     def health():

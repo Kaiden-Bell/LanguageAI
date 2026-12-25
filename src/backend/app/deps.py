@@ -4,6 +4,7 @@ import hmac
 from dataclasses import dataclass
 
 from fastapi import Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from . import db
 from .security import hash_token
@@ -41,6 +42,20 @@ class CurrentUser:
     must_change_password: bool
     csrf_token: str
     auth_session_id: int
+
+
+_bearer = HTTPBearer(auto_error=False, description="An API key from Settings, starting with sr_")
+
+
+def api_user(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer), conn=Depends(get_db)) -> int:
+    """The id of the user whose API key this is. Cookies don't count here, so no CSRF check is needed."""
+    row = conn.execute("SELECT id, user_id FROM api_keys WHERE key_hash = ?",
+                       (hash_token(credentials.credentials),)).fetchone() if credentials else None
+    if row is None:
+        raise HTTPException(401, "Missing or invalid API key.", headers={"WWW-Authenticate": "Bearer"})
+    with conn:
+        conn.execute("UPDATE api_keys SET last_used_at = ? WHERE id = ?", (db.utc_timestamp(), row["id"]))
+    return row["user_id"]
 
 
 def current_user(request: Request, conn=Depends(get_db)) -> CurrentUser:

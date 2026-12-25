@@ -350,8 +350,21 @@ DELETE FROM pending_jobs WHERE name = 'regroup_verbs';
 INSERT OR IGNORE INTO pending_jobs (name) VALUES ('regroup_forms');
 """
 
+# Keys for the public API (/api/v1). Only the hash is stored; the prefix lets the owner tell keys apart.
+SCHEMA_V15 = f"""
+CREATE TABLE api_keys (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    prefix TEXT NOT NULL,
+    created_at TEXT NOT NULL {_TS_DEFAULT},
+    last_used_at TEXT
+);
+"""
+
 MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
-              SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14]
+              SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15]
 
 
 def utc_timestamp(moment: datetime | None = None) -> str:

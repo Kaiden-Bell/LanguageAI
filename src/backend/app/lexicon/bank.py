@@ -153,18 +153,21 @@ def ingest_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, concept
     return ids
 
 
-def add_manual(conn: sqlite3.Connection, verbs: VerbData, user_id: int, text: str, now: str | None = None) -> dict:
+def add_manual(conn: sqlite3.Connection, verbs: VerbData, user_id: int, text: str, now: str | None = None,
+               meaning: str | None = None) -> dict:
     """A word or phrase the learner added by hand. Read exactly like a study term ("quieres", "te extraño -
     I miss you", "phrase: ..."), so a form joins its dictionary entry (quieres -> querer). Hand-added
     entries are linked to a MANUAL concept, which no study session owns, so deleting a session never
-    removes them. They start as new words: due now, no XP. Runs inside the caller's transaction."""
+    removes them. They start as new words: due now, no XP. Runs inside the caller's transaction.
+
+    With a meaning, the text is the Spanish exactly as written."""
     now = now or db.utc_timestamp()
-    parsed = parse_term(text, verbs)
+    parsed = ParsedTerm(text, meaning, None) if meaning else parse_term(text, verbs)
     if parsed.is_english:
         return {"text": text, "skipped": "It reads as English, so there is no Spanish to add."}
     newest = conn.execute("SELECT COALESCE(MAX(id), 0) FROM bank_entries WHERE user_id = ?", (user_id,)).fetchone()[0]
     concept_id = _concept(conn, MANUAL_CATEGORY, normalize(parsed.spanish))
-    ids = ingest_term(conn, verbs, user_id, concept_id, text, now)
+    ids = ingest_term(conn, verbs, user_id, concept_id, text, now, meaning=meaning)
     if not ids:
         return {"text": text, "skipped": "Only grammar words, so there is nothing to add on its own."}
     row = conn.execute(f"{ENTRY_SELECT} WHERE e.id = ?", (ids[0],)).fetchone()
