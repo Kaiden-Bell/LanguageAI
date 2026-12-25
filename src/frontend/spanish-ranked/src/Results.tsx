@@ -19,7 +19,9 @@ function Retry({ missed, speak, onRight, onClose }: {
   onRight: (id: number) => void
   onClose: () => void
 }) {
-  const [items, setItems] = useState(() => missed.map(forRetry))
+  // As they were at the start: each one got right leaves `missed`.
+  const [originals] = useState(missed)
+  const [items, setItems] = useState(() => originals.map(forRetry))
   const [at, setAt] = useState(0)
   const item = items[at]
   const answered = item.response_text !== null
@@ -27,7 +29,7 @@ function Retry({ missed, speak, onRight, onClose }: {
   const run = at - items.slice(0, at + 1).findLastIndex((i) => i.outcome !== 'HIT')
 
   function answer(text: string) {
-    const graded = gradeRetry(missed[at], item, text)
+    const graded = gradeRetry(originals[at], item, text)
     setItems(items.map((i) => (i.id === item.id ? graded : i)))
     if (graded.outcome === 'HIT') onRight(item.id)
   }

@@ -220,6 +220,24 @@ def test_an_unstarted_warmup_is_rebuilt_when_something_changed(api, raw_db):
     assert today(api)["warmup"]["id"] != third["id"]
 
 
+def test_a_corrected_sentence_is_not_asked_about_as_it_was(api):
+    session = log_study(api, terms=["poder"], sentences=["No puedo dormr."])
+    session_id = session["id"]
+    assert "dormr" in json.dumps(today(api)["warmup"])
+    assert api.patch(f"/api/study-sessions/{session_id}", json={"sentences": ["No puedo dormir."]}).status_code == 200
+    asked = json.dumps(today(api)["warmup"])
+    assert "dormr" not in asked and "dormir" in asked
+
+
+def test_correcting_a_session_keeps_a_started_warmup(api):
+    log_study(api)
+    warmup = today(api)["warmup"]
+    api.post(f"/api/assessments/{warmup['id']}/answers", json={"item_id": warmup["items"][0]["id"], "text": "zzz"})
+    session_id = api.get("/api/study-sessions").json()["items"][0]["id"]
+    api.patch(f"/api/study-sessions/{session_id}", json={"context_text": "A call"})
+    assert api.post("/api/warmups").json()["id"] == warmup["id"]
+
+
 def test_yesterdays_unfinished_warmup_is_left_behind(api, raw_db):
     log_study(api)
     first = today(api)["warmup"]

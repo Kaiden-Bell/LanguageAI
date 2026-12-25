@@ -98,8 +98,10 @@ def patch_bank_entry(
         raise HTTPException(404, "Word not found.")
     fields = body.model_dump(exclude_unset=True)
     with conn:
-        for column, value in fields.items():
-            conn.execute(f"UPDATE bank_entries SET {column} = ? WHERE id = ?", (value or None, entry_id))
+        if "user_translation" in fields:
+            bank.set_user_translation(conn, entry_id, fields["user_translation"] or None)
+        if "note" in fields:
+            conn.execute("UPDATE bank_entries SET note = ? WHERE id = ?", (fields["note"] or None, entry_id))
     return bank.detail(conn, request.app.state.verbs, user.id, entry_id)
 
 

@@ -3,6 +3,7 @@ import { api, ApiError, type BankAddResult, type BankSummary } from './api'
 import { PreviewChip } from './TermPreview'
 import { STRENGTH_LABEL } from './labels'
 import { usePages } from './usePages'
+import LoadError from './LoadError'
 import { useTermPreview } from './useTermPreview'
 
 const PAGE = 50
@@ -118,11 +119,12 @@ export function WordRows({ q, refresh, onOpen, onStudy, onAdd }: {
 }) {
   const [kind, setKind] = useState<Kind | ''>('')
   const [sort, setSort] = useState<Sort>('recent')
-  const { page, error, more, loadingMore, hasMore } = usePages<BankSummary, Awaited<ReturnType<typeof api.listBank>>>(
+  const { page, error, retry, more, loadingMore, hasMore } = usePages<BankSummary, Awaited<ReturnType<typeof api.listBank>>>(
     (range, signal) => api.listBank({ q, kind: kind || undefined, sort, ...range }, signal), `${kind} ${sort} ${q}`,
     { size: PAGE, max: 200, refresh, failed: 'Could not load your words.' })
 
-  if (error) return <p className="error" role="alert">{error}</p>
+  const failure = error && <LoadError message={error.message} onRetry={retry} />
+  if (failure && !page) return failure
   if (!page) return <p className="status">Loading…</p>
   const { counts } = page
   if (!counts.WORD && !counts.PHRASE)
@@ -137,6 +139,7 @@ export function WordRows({ q, refresh, onOpen, onStudy, onAdd }: {
     )
   return (
     <>
+      {!error?.more && failure}
       <div className="n-sort num">
         <label>Show
           <select value={kind} onChange={(e) => setKind(e.target.value as Kind | '')}>
@@ -169,6 +172,7 @@ export function WordRows({ q, refresh, onOpen, onStudy, onAdd }: {
           </li>
         ))}
       </ul>
+      {error?.more && failure}
       {hasMore && <button className="btn" onClick={more} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load more'}</button>}
     </>
   )

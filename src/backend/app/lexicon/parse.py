@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass, field
 
 from .analyze import normalize, tokens
-from .english import SPANISH_MARKS, is_english_word
+from .english import SPANISH_MARKS, is_english_word, looks_english, surely_spanish
 from .grammar_terms import FUNCTION_WORDS
 from .verbs import VerbData
 
@@ -51,6 +51,18 @@ def _score(text: str, verbs: VerbData) -> int:
     return score
 
 
+def _english_first(a: str, b: str, verbs: VerbData) -> bool:
+    """Whether "a - b" was written meaning first. The order written wins unless the left side reads as
+    English: "bread" is also a form of brear, so "pan - bread" can't be settled by which side looks more Spanish."""
+    left, right = _score(a, verbs), _score(b, verbs)
+    if left < 0:
+        return right > left
+    # Most English words aren't in the word list, so "kitchen" and "rain" only score 0.
+    return left == 0 and (any(surely_spanish(w, verbs) for w in tokens(b))
+                          or right > 0 and any(looks_english(w) for w in tokens(a))
+                          and not any(is_english_word(w, verbs) or looks_english(w) for w in tokens(b)))
+
+
 def parse_term(text: str, verbs: VerbData) -> ParsedTerm:
     raw = " ".join(text.split())
     kind_hint = None
@@ -68,10 +80,7 @@ def parse_term(text: str, verbs: VerbData) -> ParsedTerm:
 
     if len(parts) == 2:
         a, b = parts
-        # The order written wins unless the left side reads as English: "bread" is also a form of brear,
-        # so "pan - bread" can't be settled by which side looks more Spanish.
-        reversed_ = _score(a, verbs) < 0 and _score(b, verbs) > _score(a, verbs)
-        spanish, meaning = (b, a) if reversed_ else (a, b)
+        spanish, meaning = (b, a) if _english_first(a, b, verbs) else (a, b)
     else:
         spanish, meaning = raw, None
 

@@ -386,6 +386,11 @@ from app.lexicon.parse import parse_term  # noqa: E402
     ("pan - bread", "pan", "bread"),  # "bread" is also a form of brear
     ("palabra - word", "palabra", "word"),  # not the label "palabra:"
     ("Word: maletas — suitcases", "maletas", "suitcases"),
+    ("kitchen = la cocina", "la cocina", "kitchen"),  # most English words aren't in the word list
+    ("travel - viajar", "viajar", "travel"),
+    ("gato - a cat", "gato", "a cat"),  # "a" is Spanish too
+    ("mesa - regular table", "mesa", "regular table"),
+    ("bar - café", "bar", "café"),
     ("¿qué tal?", "¿qué tal?", None),
     ("son", "son", None),
     ("the", "", "the"),
@@ -760,6 +765,19 @@ def test_a_meaning_changed_on_the_word_page_shows_in_the_notebook(online):
     _log(online, terms=["te extraño"], meanings={"te extraño": "I love you"})
     online.patch(f"/api/bank/{entry(online, 'te extraño')['id']}", json={"user_translation": "I miss you"})
     assert _day(online)["words"][0]["meaning"] == "I miss you"
+
+
+@pytest.mark.parametrize("correct", ["notebook", "word page"])
+def test_a_corrected_meaning_leaves_nothing_of_the_old_one(online, correct):
+    _log(online, terms=["poder"], meanings={"poder": "can opener"})
+    word, day = entry(online, "poder"), _day(online)
+    if correct == "notebook":
+        online.patch(f"/api/study-sessions/{day['id']}", json={"meanings": [
+            {"term_id": day["words"][0]["term_id"], "entry_id": word["id"], "meaning": "to be able"}]})
+    else:
+        online.patch(f"/api/bank/{word['id']}", json={"user_translation": "to be able"})
+    assert "can opener" not in online.get(f"/api/bank/{word['id']}").text
+    assert _day(online)["words"][0]["meaning"] == "to be able"
 
 
 def test_a_correction_must_fit_its_entry(online):
