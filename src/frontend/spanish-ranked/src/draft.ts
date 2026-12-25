@@ -19,8 +19,8 @@ export const emptyDraft = (): Draft => ({
   open: false, terms: [newTerm()], sentences: [''], context: '', activity: 'SPEAKING', minutes: '20',
 })
 
-// The same separators the server reads in a single line (lexicon/parse.py).
-const LABEL = /^\s*(?:phrase|word|verb|noun|adjective|expression|idiom|frase|palabra|verbo|expresi[oó]n)\s*:\s*/i
+// The same labels and separators the server reads in a single line (lexicon/parse.py).
+const LABEL = /^\s*(?:phrase|words?|verb|noun|adj(?:ective)?|expression|idiom|slang|term|frase|palabra|verbo|expresi[oó]n)\s*:\s*/i
 const PAIR = /^(.+?)(?:\s+[-–—=|→]\s+|\s*[=|→]\s*|\s+[–—]\s*|\s*[–—]\s+|:\s+)(.+)$/
 
 /** "pan - bread" becomes the two fields, always in the order it was written. */
