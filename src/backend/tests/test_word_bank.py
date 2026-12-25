@@ -2,6 +2,7 @@
 
 import json
 from contextlib import closing
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -276,7 +277,8 @@ def test_inflected_noun_redirects_to_its_dictionary_form(online, raw_db):
     assert sum(i["headword"] == "maleta" for i in online.get("/api/bank").json()["items"]) == 1
 
 
-def test_noun_after_la_is_not_read_as_a_verb(online, raw_db):
+def test_the_dictionary_corrects_a_noun_missing_from_the_everyday_list(online, raw_db, monkeypatch):
+    monkeypatch.setattr("app.lexicon.everyday.RARELY_VERB", frozenset())
     log_session(online, ["la casa", "poder", "viajar"])
     d = online.get(f"/api/bank/{entry(online, 'la casa')['id']}").json()
     assert [w["headword"] for w in d["words"]] == ["casa"]
@@ -521,6 +523,48 @@ def test_a_shared_form_is_read_as_the_verb_people_mean(verbs, form, lemma):
     assert analyze(form, verbs).head.lemma == lemma
 
 
+@pytest.mark.parametrize("text,meaning,verb", [
+    ("tarde", None, None), ("más tarde", None, None), ("las cosas", None, None), ("la casa", None, None),
+    ("trabajo", None, None), ("trabajo", "work", None), ("trabajo", "I work", "trabajar"), ("la casa", "marries her", "casar"),
+    ("yo trabajo", None, "trabajar"), ("trabajo en casa", None, "trabajar"), ("mucho trabajo", None, None),
+    ("te cuento", None, "contar"), ("la cuento", None, "contar"), ("los cuentos", None, None),
+    ("he estado", None, "estar"), ("como", None, None), ("como", "I eat", "comer"),
+    ("es lo justo", None, "ser"),
+    ("si no fuera por ti", None, "ir"), ("quiero que viaje conmigo", None, "querer viajar"), ("fuera de casa", None, None),
+    ("suelo comer", None, "soler comer"), ("no traje dinero", None, "traer"), ("el suelo", None, None), ("suelo", None, None),
+    ("la limpio", None, "limpiar"), ("la mano", None, None),
+    ("se la compra", None, "comprar"), ("él la ayuda", None, "ayudar"), ("la ayuda", None, None),
+    ("para", "to, for", None), ("para", "to stop", "parar"), ("nada", "it's nothing", None), ("nada", "you're welcome", None),
+    ("nada", "he swims", "nadar"), ("la una", "it's one o'clock", None), ("trabajo", "I'm working", "trabajar"),
+])
+def test_a_word_that_could_be_a_verb_is_read_by_what_is_around_it(verbs, text, meaning, verb):
+    assert [w.lemma for w in analyze(text, verbs, meaning).words if w.pos == "VERB"] == (verb or "").split()
+
+
+def test_startup_moves_everyday_words_out_of_the_verbs(settings, monkeypatch):
+    client = make_client(settings, sources(enabled=False))
+    monkeypatch.setattr("app.lexicon.everyday.RARELY_VERB", frozenset())  # as they were read before
+    monkeypatch.setattr("app.lexicon.everyday.OFTEN_VERB", frozenset())
+    add(client, "más tarde", "trabajo", "yo trabajo", "trabajar")
+    client.__exit__(None, None, None)
+    monkeypatch.undo()
+    find = "SELECT e.* FROM bank_entries e JOIN lexemes l ON l.id = e.lexeme_id WHERE l.lemma = ?"
+    with closing(db.connect(settings.db_path)) as conn, conn:
+        conn.execute("UPDATE bank_entries SET misses = 2, box = 1, last_outcome = 'MISS', last_tested_at = '2026-12-01T00:00:00Z',"
+                     " due_at = '2026-12-02T00:00:00Z' WHERE id = ?", (conn.execute(find, ("tardar",)).fetchone()["id"],))
+        conn.execute("INSERT OR IGNORE INTO pending_jobs VALUES ('regroup_forms')")
+    make_client(settings, sources(enabled=False)).__exit__(None, None, None)
+    with closing(db.connect(settings.db_path)) as conn:
+        tarde = conn.execute(find, ("tarde",)).fetchone()
+        assert (tarde["misses"], tarde["box"], tarde["last_outcome"], tarde["due_at"]) == (2, 1, "MISS", "2026-12-02T00:00:00Z")
+        assert conn.execute(find, ("tardar",)).fetchone() is None
+        # "trabajo" is the noun, "yo trabajo" still the verb: each keeps the places it was logged.
+        places = {lemma: {r[0] for r in conn.execute(
+            "SELECT c.token FROM bank_entry_concepts b JOIN concepts c ON c.id = b.concept_id WHERE b.bank_entry_id = ?",
+            (conn.execute(find, (lemma,)).fetchone()["id"],))} for lemma in ("trabajo", "trabajar")}
+        assert places == {"trabajo": {"trabajo"}, "trabajar": {"yo trabajo", "trabajar"}}
+
+
 def test_startup_moves_forms_from_a_rare_verb_to_the_real_one(settings, monkeypatch):
     client = make_client(settings, sources(enabled=False))
     monkeypatch.setattr("app.lexicon.verbs._RARE", frozenset())  # as it was read before
@@ -538,7 +582,7 @@ def test_startup_moves_forms_from_a_rare_verb_to_the_real_one(settings, monkeypa
         conn.execute("INSERT INTO assessments (user_id, language_code, status) VALUES (1, 'es', 'GENERATED')")
         conn.execute("INSERT INTO assessment_items (assessment_id, prompt, expected_criteria_json, bank_entry_id)"
                      " VALUES (last_insert_rowid(), 'x', '{}', ?)", (wrong,))
-        conn.execute("INSERT OR IGNORE INTO pending_jobs VALUES ('regroup_verbs')")
+        conn.execute("INSERT OR IGNORE INTO pending_jobs VALUES ('regroup_forms')")
     client = make_client(settings, sources(enabled=False))
     client.__exit__(None, None, None)
     with closing(db.connect(settings.db_path)) as conn:
@@ -555,7 +599,75 @@ def test_startup_moves_forms_from_a_rare_verb_to_the_real_one(settings, monkeypa
                               " WHERE e.kind = 'PHRASE'").fetchone()[0]
         assert [w["lemma"] for w in json.loads(phrase)["words"]][1] == "ser"
         assert conn.execute("SELECT COUNT(*) FROM pending_jobs").fetchone()[0] == 0
-        assert bank.regroup_verbs(conn, client.app.state.verbs) == 0
+        assert bank.regroup_forms(conn, client.app.state.verbs) == 0
+
+
+def _as_before(settings, filed):
+    """A word bank as the last version left it: each (logged, form, verb, meaning) filed under the verb."""
+    make_client(settings, sources(enabled=False)).__exit__(None, None, None)
+    now = "2026-12-01T00:00:00Z"
+    with closing(db.connect(settings.db_path)) as conn, conn:
+        for logged, form, verb, meaning in filed:
+            entry_id = bank.ensure_word_entry(conn, 1, bank.ensure_lexeme(conn, verb, "VERB"), now)
+            bank._form(conn, entry_id, form, {"surface": form, "lemma": verb, "pos": "VERB",
+                                              **({"meaning": meaning} if meaning else {})}, now)
+            bank._link(conn, entry_id, bank._concept(conn, bank.MANUAL_CATEGORY, logged), "TERM")
+        conn.execute("INSERT OR IGNORE INTO pending_jobs VALUES ('regroup_forms')")
+
+
+def _forms(conn):
+    return {tuple(r) for r in conn.execute(
+        "SELECT l.lemma, f.form FROM bank_forms f JOIN bank_entries e ON e.id = f.bank_entry_id"
+        " JOIN lexemes l ON l.id = e.lexeme_id")}
+
+
+def test_the_repair_goes_by_what_the_learner_meant(settings, verbs):
+    _as_before(settings, [
+        ("tarde", "tarde", "tardar", "late"), ("trabajar", "trabajar", "trabajar", None),
+        ("trabajo", "trabajo", "trabajar", None), ("como", "como", "comer", None), ("para", "para", "parar", "he stops")])
+    with closing(db.connect(settings.db_path)) as conn, conn:
+        conn.execute("UPDATE bank_entries SET user_translation = 'to work' WHERE lexeme_id ="
+                     " (SELECT id FROM lexemes WHERE lemma = 'trabajar')")
+        ids = bank.ingest_term(conn, verbs, 1, bank._concept(conn, bank.MANUAL_CATEGORY, "la casa"), "la casa",
+                               meaning="marries her")
+        assert ids
+    make_client(settings, sources(enabled=False)).__exit__(None, None, None)
+    with closing(db.connect(settings.db_path)) as conn:
+        assert {("tarde", "tarde"), ("trabajo", "trabajo"), ("trabajar", "trabajar"), ("como", "como"),
+                ("parar", "para"), ("casar", "casa")} == _forms(conn)
+        assert conn.execute("SELECT e.user_translation FROM bank_entries e JOIN lexemes l ON l.id = e.lexeme_id"
+                            " WHERE l.lemma = 'tarde'").fetchone()[0] == "late"
+        phrase = conn.execute("SELECT f.analysis_json FROM bank_forms f JOIN bank_entries e ON e.id = f.bank_entry_id"
+                              " WHERE e.kind = 'PHRASE'").fetchone()[0]
+        assert json.loads(phrase)["words"][1]["lemma"] == "casar"
+
+
+def test_a_noun_does_not_take_over_what_the_infinitive_means(settings):
+    _as_before(settings, [("trabajo", "trabajo", "trabajar", None)])
+    with closing(db.connect(settings.db_path)) as conn, conn:
+        conn.execute("UPDATE bank_entries SET user_translation = 'to work'")
+    make_client(settings, sources(enabled=False)).__exit__(None, None, None)
+    with closing(db.connect(settings.db_path)) as conn:
+        assert _forms(conn) == {("trabajo", "trabajo")}
+        assert conn.execute("SELECT user_translation FROM bank_entries").fetchone()[0] is None
+
+
+def test_the_repair_waits_for_the_verb_tables(settings, tmp_path):
+    _as_before(settings, [("tarde", "tarde", "tardar", None)])
+    make_client(replace(settings, verb_data_path=tmp_path / "none.db"), sources(enabled=False)).__exit__(None, None, None)
+    make_client(settings, sources(enabled=False)).__exit__(None, None, None)
+    with closing(db.connect(settings.db_path)) as conn:
+        assert _forms(conn) == {("tarde", "tarde")}
+
+
+def test_a_shared_form_opens_the_word_it_is_in_that_sentence(online):
+    _log(online, terms=["trabajo", "yo trabajo"], sentences=["Tengo mucho trabajo.", "Yo trabajo aquí."])
+    noun, verb = entry(online, "trabajo")["id"], entry(online, "trabajar")["id"]
+    linked = [[p.get("entry_id") for p in s if p["text"] == "trabajo"] for s in _day(online)["sentences"]]
+    assert linked[0] == [noun]
+    online.post("/api/study-sessions", json={"mode": "SELF_STUDY", "activity_type": "READING", "duration_minutes": 5,
+                                             "terms": ["poder"], "sentences": ["Hoy trabajo aquí."]})
+    assert [p.get("entry_id") for p in _day(online)["sentences"][0] if p["text"] == "trabajo"] == [verb]
 
 
 # ---------------------------------------------------------------- adding words by hand

@@ -70,7 +70,7 @@ class _Entries:
         self.verbs = verbs
         self.rows = {r["id"]: r for r in conn.execute(f"{bank.ENTRY_SELECT} WHERE e.user_id = ?", (user_id,))}
         self.by_lemma: dict[str, int] = {}
-        self.by_form: dict[str, int] = {}
+        self.by_form: dict[str, list[int]] = {}
         self.phrases: dict[tuple[str, ...], int] = {}
         self.form_meanings: dict[tuple[int, str], str] = {}
         for r in self.rows.values():
@@ -79,8 +79,9 @@ class _Entries:
             else:
                 self.by_lemma[r["lemma"]] = r["id"]
         for f in conn.execute("SELECT f.bank_entry_id, f.form, f.analysis_json FROM bank_forms f JOIN bank_entries e"
-                              " ON e.id = f.bank_entry_id WHERE e.user_id = ? AND e.kind = 'WORD'", (user_id,)):
-            self.by_form[f["form"]] = f["bank_entry_id"]
+                              " ON e.id = f.bank_entry_id WHERE e.user_id = ? AND e.kind = 'WORD'"
+                              " ORDER BY e.id", (user_id,)):
+            self.by_form.setdefault(f["form"], []).append(f["bank_entry_id"])
             if meaning := json.loads(f["analysis_json"]).get("meaning"):
                 self.form_meanings[f["bank_entry_id"], f["form"]] = meaning
         self.longest = max(map(len, self.phrases), default=0)
@@ -101,8 +102,9 @@ class _Entries:
                     break
             if entry_id is None:
                 # A form never met only counts by how it reads here: "mi casa" isn't casar.
-                entry_id = self.by_form.get(surfaces[i]) or (
-                    self.by_lemma.get(words[i].lemma) if words[i].is_content else None)
+                met = self.by_form.get(surfaces[i], [])
+                read_here = self.by_lemma.get(words[i].lemma) if words[i].is_content else None
+                entry_id = read_here if read_here in met or not met else met[-1]
             if entry_id is not None:
                 start, end = spans[i][0], spans[i + n - 1][1]
                 if start > at:

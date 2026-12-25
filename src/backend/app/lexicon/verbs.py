@@ -15,7 +15,7 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 # Real verbs hardly anyone uses, whose forms are also those of an everyday one: "eres" is ser, not erar.
-_RARE = frozenset(("erar", "hacendar", "veer"))
+_RARE = frozenset(("erar", "hacendar", "veer", "solar"))
 # Where two everyday verbs share a form, the one people nearly always mean.
 _USUALLY = {
     "creo": "creer", "crees": "creer", "cree": "creer", "creemos": "creer", "creen": "creer",
