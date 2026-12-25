@@ -14,6 +14,9 @@ const normalize = (s: string) =>
   s.normalize('NFC').toLowerCase().replace(/[¿?¡!.,;:"'«»“”()\-–—…]/g, ' ').split(/\s+/).filter(Boolean).join(' ')
 const plain = (s: string) => normalize(s).normalize('NFD').replace(/\p{M}/gu, '')
 
+// Tiles are made of words alone, so "Tengo 3 gatos" is in order as "tengo gatos".
+const words = (s: string) => (s.normalize('NFC').toLowerCase().match(/\p{L}+/gu) ?? []).join(' ')
+
 /** Share of the sentence's words that were heard, in order. */
 function overlap(given: string, expected: string): number {
   const got = plain(given).split(' ')
@@ -47,7 +50,8 @@ export function gradeRetry(original: AssessmentItem, asked: AssessmentItem, text
   const dictation = original.item_type === 'DICTATION'
   const heard = dictation ? overlap(text, answer) : 0
   let outcome: Outcome = 'MISS'
-  if (normalize(text) === normalize(answer)) outcome = 'HIT'
+  const same = original.payload.input === 'order' ? words : normalize
+  if (same(text) === same(answer)) outcome = 'HIT'
   else if (dictation) outcome = heard >= 0.999 ? 'HIT' : heard >= 0.6 ? 'PARTIAL' : 'MISS'
   else if (original.payload.input === 'text' && plain(text) === plain(answer)) outcome = 'PARTIAL'
   const feedback = outcome === 'HIT' ? 'Correct.'
