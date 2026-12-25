@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent }
 import { flushSync } from 'react-dom'
 import { api, ApiError, type NotebookEntry, type SentencePart } from './api'
 import { dayLabel } from './dates'
+import LoadError from './LoadError'
 import { usePages } from './usePages'
 import { WordDetail } from './Word'
 import { AddWords, WordRows } from './WordBank'
@@ -186,10 +187,11 @@ function Days({ q, refresh, covered, onCover, onOpen, onEdited, onDeleted, onStu
   onDeleted: (message: string) => void
   onStudy: () => void
 }) {
-  const { page, error, more, loadingMore, hasMore } = usePages<NotebookEntry, { total: number; items: NotebookEntry[] }>(
+  const { page, error, retry, more, loadingMore, hasMore } = usePages<NotebookEntry, { total: number; items: NotebookEntry[] }>(
     (range, signal) => api.notebook({ q, ...range }, signal), q, { size: 20, max: 100, refresh, failed: 'Could not open your notebook.' })
 
-  if (error) return <p className="error" role="alert">{error}</p>
+  const failure = error && <LoadError message={error.message} onRetry={retry} />
+  if (failure && !page) return failure
   if (!page) return <p className="status">Loading…</p>
   if (!page.total)
     return q ? <p className="status">Nothing matches “{q}”.</p> : (
@@ -208,6 +210,7 @@ function Days({ q, refresh, covered, onCover, onOpen, onEdited, onDeleted, onStu
   const lit = page.items.some((e) => e.words.some((w) => w.lit) || e.sentences.some((s) => s.some((p) => p.lit)))
   return (
     <>
+      {!error?.more && failure}
       <div className="n-legend">
         {lit && <p><span className="lit">Golden words</span> are ones you recalled the last time they came up in a review.</p>}
         <label className="n-hide">
@@ -223,6 +226,7 @@ function Days({ q, refresh, covered, onCover, onOpen, onEdited, onDeleted, onStu
           ))}</div>
         </section>
       ))}
+      {error?.more && failure}
       {hasMore && <button className="btn" onClick={more} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Earlier days'}</button>}
     </>
   )

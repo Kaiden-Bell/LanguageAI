@@ -13,7 +13,8 @@ export function usePages<T, P extends Page<T>>(load: Load<P>, key: string, { siz
   failed: string
 }) {
   const [page, setPage] = useState<P | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; more: boolean } | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
   const latest = useRef({ load, shown: 0, key: null as string | null })
   useEffect(() => {
@@ -34,27 +35,37 @@ export function usePages<T, P extends Page<T>>(load: Load<P>, key: string, { siz
           setError(null)
         })
         .catch((err) => {
-          if (err.name !== 'AbortError') setError(err instanceof ApiError ? err.message : failed)
+          if (err.name === 'AbortError') return
+          // What is on screen answers another search. A failed refresh leaves the list, and any edit open in it.
+          if (!again) setPage(null)
+          setError({ message: err instanceof ApiError ? err.message : failed, more: false })
         })
     }, now.key !== null && !again ? 250 : 0)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [key, refresh, size, max, failed])
+  }, [key, refresh, attempt, size, max, failed])
 
   async function more() {
     if (!page) return
     const asked = latest.current.key
     setLoadingMore(true)
+    setError(null)
     try {
       const next = await load({ offset: page.items.length, limit: size })
       if (asked === latest.current.key) setPage({ ...next, items: [...page.items, ...next.items] })
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : failed)
+      if (asked === latest.current.key) setError({ message: err instanceof ApiError ? err.message : failed, more: true })
     }
     setLoadingMore(false)
   }
 
-  return { page, error, more, loadingMore, hasMore: !!page && page.items.length < page.total }
+  function retry() {
+    if (error?.more) return more()
+    setError(null)
+    setAttempt((n) => n + 1)
+  }
+
+  return { page, error, retry, more, loadingMore, hasMore: !!page && page.items.length < page.total }
 }

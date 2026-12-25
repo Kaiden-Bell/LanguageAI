@@ -11,7 +11,7 @@ const MAX_SENTENCES = 3
 const label = (s: string) => s.charAt(0) + s.slice(1).toLowerCase()
 
 type Field = 'term' | 'sentence' | 'minutes'
-type Problem = { field: Field; message: string }
+type Problem = { field: Field; message: string; term?: number }
 
 /** Enter walks down the lines marked data-line; the last one saves. */
 const lines = (form: HTMLFormElement | null) => [...(form?.querySelectorAll<HTMLInputElement>('input[data-line]') ?? [])]
@@ -32,7 +32,7 @@ function Term({ term, index, open, problem, onChange, onSwap, onRemove }: {
   return (
     <div className="s-term">
       <div className="s-row">
-        <input className={`q-write s-big${index || term.text.length > 28 ? ' small' : ''}`} data-line="" data-field={index ? undefined : 'term'}
+        <input className={`q-write s-big${index || term.text.length > 28 ? ' small' : ''}`} data-line="" data-field={`term${index}`}
           lang="es" value={term.text} maxLength={200} autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="next"
           aria-label={`Spanish word or phrase${n}`} aria-invalid={!!problem} aria-describedby={problem ? 's-problem' : undefined}
           placeholder={index ? 'otra palabra' : 'te extraño'}
@@ -103,9 +103,9 @@ export default function NewSession({ username, firstTerm, onSaved }: { username:
     focus()
   }
 
-  function fail(field: Field, message: string) {
-    flushSync(() => setProblem({ field, message }))
-    form.current?.querySelector<HTMLInputElement>(`[data-field="${field}"]`)?.focus()
+  function fail(field: Field, message: string, term?: number) {
+    flushSync(() => setProblem({ field, message, term }))
+    form.current?.querySelector<HTMLInputElement>(`[data-field="${field}${term ?? ''}"]`)?.focus()
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
@@ -120,10 +120,10 @@ export default function NewSession({ username, firstTerm, onSaved }: { username:
   async function submit(e: SubmitEvent) {
     e.preventDefault()
     if (busy) return
-    const said = terms.map(splitPair)
-      .map((t) => ({ ...t, text: t.text.trim(), meaning: t.meaning.trim() }))
-      .filter((t) => t.text || t.meaning)
-    if (!said.length || said.some((t) => !t.text)) return fail('term', 'Type the Spanish here.')
+    const typed = terms.map(splitPair).map((t) => ({ ...t, text: t.text.trim(), meaning: t.meaning.trim() }))
+    const said = typed.filter((t) => t.text || t.meaning)
+    const unnamed = typed.findIndex((t) => !t.text && t.meaning)
+    if (!said.length || unnamed >= 0) return fail('term', 'Type the Spanish here.', Math.max(unnamed, 0))
     if (!open) return reveal({ open: true, terms: said }, focusEmpty)
 
     const own = sentences.map((s) => s.trim()).filter(Boolean)
@@ -162,7 +162,7 @@ export default function NewSession({ username, firstTerm, onSaved }: { username:
         <h1 className="q-ask lead">What did you pick up?</h1>
 
         {terms.map((t, i) => (
-          <Term key={i} term={t} index={i} open={open} problem={i === 0 ? problemFor('term') : undefined}
+          <Term key={i} term={t} index={i} open={open} problem={problem?.term === i ? problem.message : undefined}
             onChange={(term) => setTerm(i, term)}
             onSwap={(term) => reveal({ terms: terms.map((old, j) => (i === j ? term : old)) }, focusEmpty)}
             onRemove={() => change({ terms: terms.filter((_, j) => j !== i) })} />
