@@ -20,6 +20,14 @@ It adds a "Needed a retry" line to the summary. Two cautions when reading the la
 
 `cases.json` pairs each learner error with a correct control sentence, and adds two adversarial cases (prompt injection, and a target concept that never appears). `expected` lists the acceptable outcomes for each concept.
 
+## Grading with Claude (the public demo)
+
+`--claude` runs the cases through the same code with the model the public demo uses, without LanguageTool, and prints what the run cost. It finds credentials the way Anthropic's library does (`ANTHROPIC_API_KEY`, or a sign-in with the `ant` CLI):
+
+```bash
+.venv/bin/python eval/grading/run_grading_eval.py --claude --runs 3
+```
+
 ## Reading the summary
 
 | Metric | Meaning | Suggested bar |

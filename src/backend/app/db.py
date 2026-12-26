@@ -378,8 +378,8 @@ def utc_timestamp(moment: datetime | None = None) -> str:
     return (moment or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def connect(path: Path | str, *, check_same_thread: bool = True) -> sqlite3.Connection:
-    conn = sqlite3.connect(path, check_same_thread=check_same_thread)
+def connect(path: Path | str, *, check_same_thread: bool = True, uri: bool = False) -> sqlite3.Connection:
+    conn = sqlite3.connect(path, check_same_thread=check_same_thread, uri=uri)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     # Word lookups write from a background thread; wait briefly for a lock instead of failing.

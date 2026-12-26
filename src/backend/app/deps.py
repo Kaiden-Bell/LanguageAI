@@ -16,7 +16,11 @@ _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 def get_db(request: Request):
     # check_same_thread=False: FastAPI may run the dependency and the endpoint on different
     # worker threads, but a connection is only ever used by one request at a time.
-    conn = db.connect(request.app.state.settings.db_path, check_same_thread=False)
+    state = request.app.state
+    if state.visits:  # the public demo: every visitor has their own database
+        conn = state.visits.connect(request)
+    else:
+        conn = db.connect(state.settings.db_path, check_same_thread=False)
     try:
         yield conn
     finally:
@@ -24,7 +28,8 @@ def get_db(request: Request):
 
 
 def get_model(request: Request):
-    return request.app.state.model
+    state = request.app.state
+    return state.visits.model(request, state.model) if state.visits else state.model
 
 
 def get_grammar(request: Request):

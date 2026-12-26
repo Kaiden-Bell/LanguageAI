@@ -10,6 +10,9 @@ expected outcomes. Standard library only, except --backend (see below).
 Ollama / LanguageTool clients) instead of this script's copy of the logic, so the numbers describe
 what the app actually does, including its retry on invalid output. Run it with the project's
 virtualenv, because the backend needs httpx.
+
+--claude grades with the public demo's model through the same code. It needs credentials for the Claude
+API, costs a little money, and by default runs without LanguageTool, as the demo does.
 """
 
 import argparse
@@ -241,22 +244,43 @@ def evaluate_model(host, model, cases, runs, timeout, lt_url=None):
     return results
 
 
-def evaluate_backend(host, model, cases, runs, timeout, lt_url):
+class NoLimit:
+    """Counts what the run costs (in millionths of a dollar) instead of limiting it."""
+
+    spent = 0
+
+    def reserve(self, amount):
+        return None
+
+    def settle(self, ticket, actual):
+        self.spent += actual
+
+    def has_room(self):
+        return True
+
+
+def evaluate_backend(host, model, cases, runs, timeout, lt_url, claude=False):
     """Same cases, graded by the application's own pipeline. Records match evaluate_model()."""
     sys.path.insert(0, str(HERE.parents[1] / "src/backend"))
     from app.assessment.grade import GradingError, grade_item
     from app.clients.grammar import LanguageToolClient
     from app.clients.model import ModelUnavailable, OllamaClient
 
-    class Counting(OllamaClient):
+    if claude:
+        from app.clients.claude import ClaudeClient as Client
+    else:
+        Client = OllamaClient
+
+    class Counting(Client):
         calls = 0
 
         def chat_json(self, *args, **kwargs):
             self.calls += 1
             return super().chat_json(*args, **kwargs)
 
-    client = Counting(host, model, timeout)
-    grammar = LanguageToolClient(lt_url, 3.0)
+    budget = NoLimit()
+    client = Counting(None, budget, timeout) if claude else Counting(host, model, timeout)
+    grammar = LanguageToolClient(lt_url or "", 3.0)
     results = []
     for case in cases:
         for run in range(runs):
@@ -290,6 +314,8 @@ def evaluate_backend(host, model, cases, runs, timeout, lt_url):
             mark = "ok" if all(correct.values()) else "WRONG"
             retry = " (retried)" if client.calls > 1 else ""
             print(f"  {case['id']:<22} run {run}: {mark:<11} {outcomes}  {wall:.1f}s{retry}")
+    if claude:
+        print(f"\nCost: ${budget.spent / 1_000_000:.4f}, or ${budget.spent / 1_000_000 / len(results):.6f} per answer")
     return results
 
 
@@ -351,7 +377,8 @@ def summarize(model, cases, results):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--host", default="http://localhost:11434")
-    parser.add_argument("--model", action="append", required=True, help="repeat to compare models")
+    parser.add_argument("--model", action="append", help="repeat to compare models")
+    parser.add_argument("--claude", action="store_true", help="grade with the public demo's Claude model (implies --backend)")
     parser.add_argument("--runs", type=int, default=1, help="runs per case (consistency check)")
     parser.add_argument("--cases", type=Path, default=HERE / "cases.json")
     parser.add_argument("--timeout", type=float, default=300, help="seconds per request")
@@ -361,9 +388,18 @@ def main():
     parser.add_argument("--backend", action="store_true", help="grade through the application's own code (use the project virtualenv)")
     args = parser.parse_args()
 
+    if args.claude:
+        if args.model:
+            sys.exit("error: --claude always uses the demo's model; drop --model")
+        sys.path.insert(0, str(HERE.parents[1] / "src/backend"))
+        from app.clients.claude import MODEL
+
+        args.backend, args.model = True, [MODEL]
+    elif not args.model:
+        sys.exit("error: name a --model, or use --claude")
     if args.backend and args.no_guidance:
         sys.exit("error: --backend always uses the application's concept guidance; drop --no-guidance")
-    if args.backend and not args.lt_url:
+    if args.backend and not args.lt_url and not args.claude:
         args.lt_url = "http://localhost:8010"  # the app always asks LanguageTool
     cases = json.loads(args.cases.read_text())
     if not args.no_guidance and not args.backend:
@@ -376,13 +412,13 @@ def main():
     out_dir.mkdir(exist_ok=True)
 
     for model in args.model:
-        problem = check_model_available(args.host, model, args.timeout)
+        problem = None if args.claude else check_model_available(args.host, model, args.timeout)
         if problem:
             print(f"\nskipping: {problem}")
             continue
         print(f"\nGrading {len(cases)} cases x {args.runs} run(s) with {model}")
         if args.backend:
-            results = evaluate_backend(args.host, model, cases, args.runs, args.timeout, args.lt_url)
+            results = evaluate_backend(args.host, model, cases, args.runs, args.timeout, args.lt_url, args.claude)
         else:
             results = evaluate_model(args.host, model, cases, args.runs, args.timeout, args.lt_url)
         summarize(model, cases, results)
