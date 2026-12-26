@@ -88,9 +88,13 @@ def set_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, session_id
         own = (json.loads(form["analysis_json"]).get("meaning") if form else None) or logged
     elif rows:
         own = rows[0]["user_translation"] or logged
+    typed = parse_term(text, verbs)
+    if typed.spanish and typed.meaning:  # "maleta - suitcase"
+        text = typed.spanish
+        meaning = meaning or typed.meaning
     if meaning is not None:
         own = meaning or None
-    if own is None and parse_term(text, verbs).is_english:
+    if own is None and typed.is_english:
         raise ValueError(f"“{text}” reads as English. Add what it means if it is Spanish.")
 
     token = normalize_token(text)
@@ -101,8 +105,13 @@ def set_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, session_id
     conn.execute("UPDATE study_terms SET concept_id = ?, original_text = ?, meaning = ? WHERE id = ?",
                  (concept, text, own, term_id))
     if concept != term["concept_id"]:
-        entry_ids = bank.correct_term(conn, verbs, user_id, term["concept_id"], concept, text, term["created_at"], own)
-        if meaning is not None and entry_ids:
+        words_only = (bool(rows) and rows[0]["kind"] == "WORD" and len(old_text.split()) > 1
+                      and not bank.names_a_noun(analyze(old_text, verbs, own)))
+        entry_ids = bank.correct_term(conn, verbs, user_id, term["concept_id"], concept, text, term["created_at"], own,
+                                      keep_phrase=not words_only)
+        if not entry_ids:
+            raise ValueError(f"There is no Spanish word to save in “{text}”.")
+        if meaning:  # "" only means this session no longer says. Another may have.
             set_meaning(conn, verbs, user_id, session_id, term_id, entry_ids[0], meaning)
     elif meaning is not None:
         set_meaning(conn, verbs, user_id, session_id, term_id, rows[0]["id"] if rows else None, meaning)

@@ -911,6 +911,75 @@ def test_a_corrected_form_leaves_the_forms_met(online):
     assert {f["form"]: f["meaning"] for f in forms} == {"quieres": None, "quisiera": "I would like"}
 
 
+@pytest.mark.parametrize("logged,meaning", [("I would like", None), ("he wanted", "I would like")])
+def test_a_corrected_form_never_gives_its_meaning_to_the_infinitive(online, logged, meaning):
+    _log(online, terms=["quisera"], meanings={"quisera": logged})
+    _correct(online, "quisera", "quisiera", meaning=meaning)
+    querer = online.get(f"/api/bank/{entry(online, 'querer')['id']}").json()
+    assert querer["user_translation"] is None and [f["meaning"] for f in querer["forms"]] == ["I would like"]
+
+
+def _practise(raw_db, headword, hits):
+    with raw_db:
+        raw_db.execute("UPDATE bank_entries SET hits = ?, box = 3, last_outcome = 'HIT', last_tested_at = '2026-12-01T00:00:00Z'"
+                       " WHERE id IN (SELECT e.id FROM bank_entries e LEFT JOIN lexemes l ON l.id = e.lexeme_id"
+                       " WHERE COALESCE(l.lemma, e.phrase_text) = ?)", (hits, headword))
+
+
+def _history(raw_db):
+    return {r[0]: (r[1], r[2]) for r in raw_db.execute(
+        "SELECT COALESCE(l.lemma, e.phrase_text), e.hits, e.box FROM bank_entries e LEFT JOIN lexemes l ON l.id = e.lexeme_id")}
+
+
+def test_history_survives_the_dictionary_finding_the_singular(online, raw_db):
+    _log(online, terms=["malleta"], meanings={"malleta": "suitcase"})
+    _practise(raw_db, "malleta", 4)
+    _correct(online, "malleta", "maletas")
+    assert _history(raw_db) == {"maleta": (4, 3)}
+
+
+@pytest.mark.parametrize("new,meaning", [("?", "suitcase"), ("123", "")])
+def test_a_correction_without_words_is_refused_and_loses_nothing(online, raw_db, new, meaning):
+    _log(online, terms=["maleta"])
+    _practise(raw_db, "maleta", 5)
+    _correct(online, "maleta", new, meaning=meaning, status=422)
+    assert _history(raw_db) == {"maleta": (5, 3)}
+
+
+@pytest.mark.parametrize("old,new,practised,kept", [
+    ("malleta", "hacer la maleta", {"malleta": 7}, {"hacer la maleta": 7}),
+    ("te extraño", "extraño", {"te extraño": 7}, {"extrañar": 7}),
+    ("buenas dias", "buenos días", {"buenas dias": 2, "buenas": 3, "dias": 4}, {"buenos días": 2, "buenos": 3, "días": 4}),
+])
+def test_history_follows_a_correction_that_changes_the_words(online, raw_db, old, new, practised, kept):
+    _log(online, terms=[old], meanings={old: "a meaning"})
+    for headword, hits in practised.items():
+        _practise(raw_db, headword, hits)
+    _correct(online, old, new)
+    history = _history(raw_db)
+    assert {k: history[k][0] for k in kept} == kept and sum(h for h, _ in history.values()) == sum(kept.values())
+
+
+def test_clearing_a_meaning_leaves_the_one_another_session_gave(online):
+    _log(online, terms=["maleta"], meanings={"maleta": "my case"})
+    _log(online, terms=["malleta"], meanings={"malleta": "x"})
+    _correct(online, "malleta", "maleta", meaning="")
+    assert entry(online, "maleta")["translation"] == "my case"
+
+
+def test_a_meaning_typed_after_the_word_is_read_as_one(online):
+    _log(online, terms=["malleta"], meanings={"malleta": "bag"})
+    _correct(online, "malleta", "maleta - suitcase")
+    assert _heads(online) == {"maleta"} and [(w["text"], w["meaning"]) for w in _day(online)["words"]] == [("maleta", "suitcase")]
+
+
+def test_a_term_saved_as_words_only_stays_that_way(online):
+    _log(online, terms=["te extraño"], words_only=["te extraño"])
+    text = _day(online)["words"][0]["text"]
+    _correct(online, text, "te extrañé")
+    assert _heads(online) == {"extrañar"}
+
+
 def test_a_corrected_term_must_make_sense(online):
     _log(online, terms=["poder", "viajar"])
     assert "already" in _correct(online, "poder", "Viajar", status=422).json()["detail"]
