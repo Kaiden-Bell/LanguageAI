@@ -43,10 +43,11 @@ In the Shortcuts app, make a new shortcut with these actions, in order:
    - Method: **POST**
    - Headers: `Authorization` = `Bearer ` followed by your key, and `Content-Type` = `application/json`
    - Request Body: **File**, with the *Text* from step 2 as the file
-7. **Get Dictionary Value**: get the *Value* for `award.awarded_xp` in *Contents of URL*.
+7. **Get Dictionary Value**: get the *Value* for `id` in *Contents of URL*. Only a saved session has one.
 8. **If** *Dictionary Value* **has any value**:
    - **Copy to Clipboard**: the text `Saved to SpanishRanked`. A second tap then stops at step 3 and can't log the session twice.
-   - **Show Notification**: "Saved: +*Dictionary Value* XP"
+   - **Get Dictionary Value**: get the *Value* for `award.awarded_xp` in *Contents of URL*.
+   - **Show Notification**: "Saved: +*Dictionary Value* XP". It can be 0 once you reach the day's limit.
 9. **Otherwise**: **Show Alert** with *Contents of URL*, which says what was wrong.
 
 Add it to the Home Screen. Afterwards it is: "wrap up", copy the block, tap the shortcut.

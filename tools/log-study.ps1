@@ -10,10 +10,13 @@ function Stop-Here($Message) {
     exit 1
 }
 
+# What was copied can't move the cursor or hide a line of the preview.
+function Show-Line($Line) { Write-Host ($Line -replace '\p{Cc}', ' ') }
+
 $config = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'SpanishRanked/config.xml'
 if ($Setup -or -not (Test-Path $config)) {
     $url = (Read-Host 'Address you open the app at (https://...)').Trim().TrimEnd('/')
-    if ($url -notmatch '^(https://|http://(127\.0\.0\.1|localhost))') {
+    if ($url -notmatch '^(https://|http://(127\.0\.0\.1|localhost)(:\d+)?(/|$))') {
         Stop-Here "Use the https:// address, so the key isn't sent in the clear."
     }
     $key = Read-Host 'API key (Settings > API keys)' -AsSecureString
@@ -32,12 +35,12 @@ if (-not $session -or -not $session.terms -or -not $session.sentences) {
     Stop-Here "That isn't a study session. Copy the block ChatGPT wrote and try again."
 }
 
-Write-Host "$($session.activity_type), $($session.duration_minutes) min"
+Show-Line "$($session.activity_type), $($session.duration_minutes) min"
 foreach ($term in $session.terms) {
     $meaning = if ($session.meanings) { $session.meanings.$term }
-    if ($meaning) { Write-Host "  $term - $meaning" } else { Write-Host "  $term" }
+    if ($meaning) { Show-Line "  $term - $meaning" } else { Show-Line "  $term" }
 }
-foreach ($sentence in $session.sentences) { Write-Host "  `"$sentence`"" }
+foreach ($sentence in $session.sentences) { Show-Line "  `"$sentence`"" }
 if ((Read-Host 'Save this? [y/N]') -notmatch '^[yY]') { Stop-Here 'Not saved.' }
 
 $key = (New-Object System.Net.NetworkCredential('', $saved.Key)).Password
@@ -70,11 +73,14 @@ try {
         }
         try {
             $why = (($detail | ConvertFrom-Json).detail | ForEach-Object {
-                "$(($_.loc | Select-Object -Skip 1) -join ' '): $($_.msg)" }) -join '; '
+                $at = ($_.loc | Select-Object -Skip 1 | Where-Object { $_ -is [string] }) -join ' '
+                if ($at) { "${at}: $($_.msg)" } else { $_.msg } }) -join '; '
         } catch { }
     }
     Stop-Here "Not saved: $why"
 }
 Write-Host "Saved: +$($result.award.awarded_xp) XP." -ForegroundColor Green
 # So running it twice can't log the session twice.
-Set-Clipboard -Value 'Saved to SpanishRanked'
+try { Set-Clipboard -Value 'Saved to SpanishRanked' } catch {
+    Write-Host "The block is still on the clipboard. Don't run this again, or it is logged twice." -ForegroundColor Yellow
+}
