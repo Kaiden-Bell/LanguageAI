@@ -321,6 +321,8 @@ export type SkillScore = {
 
 export type Skills = { skills: SkillScore[]; areas: SkillScore[]; min_answers: number }
 
+export type ApiKey = { id: number; name: string; prefix: string; created_at: string; last_used_at: string | null }
+
 export type UserSettings = {
   quiz_items: number
   warmup_items: number
@@ -443,6 +445,9 @@ export const api = {
   saveSettings: (patch: Partial<UserSettings>) => request<UserSettings>('PATCH', '/api/settings', patch),
   themes: (signal?: AbortSignal) => request<Theme[]>('GET', '/api/settings/themes', undefined, signal),
   signOutOthers: () => request<{ signed_out: number }>('POST', '/api/settings/sign-out-others'),
+  apiKeys: (signal?: AbortSignal) => request<ApiKey[]>('GET', '/api/settings/api-keys', undefined, signal),
+  createApiKey: (name: string) => request<ApiKey & { key: string }>('POST', '/api/settings/api-keys', { name }),
+  revokeApiKey: (id: number) => request<void>('DELETE', `/api/settings/api-keys/${id}`),
   resetAll: (password: string, confirm: string) =>
     request<{ deleted: { study_sessions: number; words: number; quizzes: number } }>('POST', '/api/settings/reset', { password, confirm }),
   boss: (signal?: AbortSignal) => request<BossState>('GET', '/api/boss', undefined, signal),

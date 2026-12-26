@@ -35,6 +35,13 @@ def new_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+API_KEY_PREFIX = "sr_"
+
+
+def new_api_key() -> str:
+    return API_KEY_PREFIX + new_token()
+
+
 def hash_token(token: str) -> str:
-    """Only the hash of a session token is stored, so a leaked database can't be replayed."""
+    """Only the hash of a session token or API key is stored, so a leaked database can't be replayed."""
     return hashlib.sha256(token.encode()).hexdigest()

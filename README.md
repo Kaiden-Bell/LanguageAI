@@ -80,6 +80,7 @@ Then turn on **Speaking questions** in Settings and use the microphone check the
    - the Spanish voice and speed on this device
    - reduced motion
    - signing out, here or on other devices, and changing your password
+   - API keys for scripts and assistants
    - resetting all your data, which needs your password and typing RESET; your account and settings stay
 If you have not logged anything yet, the app asks for a study session instead of making up a quiz.
 
@@ -124,7 +125,7 @@ If the lookups are off or unreachable, everything still works: an entry shows th
 
 - The UI is published on `127.0.0.1` by default. Only widen it to a private network or VPN, and put HTTPS in front of it (and set `LANGUAGEAI_SECURE_COOKIES=1`) if you reach it over anything you do not fully trust. Do not expose it to the public internet.
 - There is no default password. The first-run password is random and must be changed on first sign-in.
-- **Forgot your password?** Issue a new one-time password and sign out all devices:
+- **Forgot your password?** Issue a new one-time password, sign out all devices and revoke all API keys:
 
   ```bash
   docker compose exec -w /app/backend languageai python -m app.manage reset-owner-password
@@ -149,6 +150,10 @@ docker compose cp languageai:/tmp/backup.db ./languageai-backup.db
 - **The code** is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you run a modified version for other people over a network, you must offer them its source.
 - **The verb tables** (`verbs.db`) are generated at build time from [verbecc](https://github.com/bretttolbert/verbecc) (LGPL-3.0). verbecc itself is not shipped in the image.
 - **Looked-up meanings and examples** keep their sources' terms: Wiktionary (CC BY-SA 4.0), Tatoeba (CC BY 2.0 FR) and MyMemory. Each word page credits them.
+
+## API
+
+Scripts and assistants on your machine can add words and log study sessions with a key from **Settings > API keys**. See [docs/API.md](docs/API.md).
 
 ## Development
 
