@@ -1022,6 +1022,8 @@ def test_a_misspelling_never_practised_leaves_the_due_date_alone(online, raw_db)
     ("quiero kiero", "quieres quiero", {"querer": 3, "kiero": 4}, {"querer": 7}),
     ("dias buenas", "buenos días", {"dias": 4, "buenas": 3}, {"días": 4, "buenos": 3}),
     ("hacer la malleta", "hacer la cama", {"hacer": 1, "malleta": 7}, {"hacer": 1, "cama": 7}),
+    ("casa cara", "casa barata", {"cara": 6}, {"barata": 6}),
+    ("peso pezo", "peso piso", {"pezo": 6}, {"piso": 6}),
 ])
 def test_each_word_of_a_phrase_passes_its_history_to_the_right_one(online, raw_db, old, new, practised, kept):
     _log(online, terms=[old], meanings={old: "a meaning"})
@@ -1042,6 +1044,13 @@ def test_a_noun_with_its_article_can_become_a_phrase(online, old, meant, new, me
     assert entry(online, new)["kind"] == "PHRASE" and entry(online, new.split()[0])["translation"] != meaning
 
 
+def test_a_noun_that_is_also_an_infinitive_can_become_a_phrase(online):
+    _log(online, terms=["poder", "el poder"], meanings={"poder": "to be able", "el poder": "the power"})
+    _correct(online, "el poder", "tener el poder", meaning="to have the power")
+    assert entry(online, "tener el poder")["translation"] == "to have the power"
+    assert entry(online, "tener")["translation"] != "to have the power"
+
+
 @pytest.mark.parametrize("old,new,meaning,shown", [
     ("ojo: cuidaddo", "ojo: cuidado", None, "logged"),
     ("bueno - puess nada", "bueno - pues nada", None, "logged"),
@@ -1059,6 +1068,14 @@ def test_clearing_a_meaning_only_this_entry_gave_clears_it(online, old, new):
     _log(online, terms=[old], meanings={old: "my case"})
     _correct(online, old, new, meaning="")
     assert entry(online, "maleta")["translation"] != "my case" and _day(online)["words"][0]["meaning"] != "my case"
+
+
+def test_clearing_a_meaning_leaves_the_one_set_on_the_word_page(online):
+    _log(online, terms=["hacer la maleta"], meanings={"hacer la maleta": "to pack"})
+    online.patch(f"/api/bank/{entry(online, 'maleta')['id']}", json={"user_translation": "my case"})
+    _log(online, terms=["malleta"], meanings={"malleta": "x"})
+    _correct(online, "malleta", "maleta", meaning="")
+    assert entry(online, "maleta")["translation"] == "my case"
 
 
 def test_clearing_a_meaning_leaves_the_one_given_by_hand(online):

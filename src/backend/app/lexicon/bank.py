@@ -370,8 +370,9 @@ def _inherit(conn, target: int, source: int) -> None:
 def _heirs(conn, lost: list[int], linked: dict[int, str], new: list[int], old_words: list[str],
            new_words: list[str]) -> dict[int, int]:
     """Who takes over the history of each entry a correction removes. The logged term's own entry goes to the
-    corrected term's. A word in a phrase goes to the word it was a misspelling of, or else to the one that
-    took its place. Several can share an heir: kiero and kieres are both querer."""
+    corrected term's. A word in a phrase goes to the new word it was a misspelling of, or else to the one that
+    took its place, or else to a word like it that was there all along. Several can share an heir: kiero and
+    kieres are both querer."""
     def spots(entry_id: int, words: list[str]) -> list[int]:
         met = {r["form"] for r in conn.execute("SELECT form FROM bank_forms WHERE bank_entry_id = ?", (entry_id,))}
         return [i for i, w in enumerate(words) if w in met]
@@ -382,15 +383,18 @@ def _heirs(conn, lost: list[int], linked: dict[int, str], new: list[int], old_wo
     words = [i for i in lost if i not in heirs]
     for i in words:
         was_at = spots(i, old_words)
-        alike = max(((SequenceMatcher(None, plain(old_words[a]), plain(new_words[b])).ratio(), a == b, b)
-                     for a in was_at for b in now_at), default=(0, False, 0))
+        alike = sorted(((new_words[b] not in old_words, ratio, a == b, b) for a in was_at for b in now_at
+                        if (ratio := SequenceMatcher(None, plain(old_words[a]), plain(new_words[b])).ratio()) >= 0.6),
+                       reverse=True)
         same_place = [now_at[a] for a in was_at if now_at.get(a) in gained] if len(old_words) == len(new_words) else []
-        if alike[0] >= 0.6:
-            heirs[i] = now_at[alike[2]]
+        if alike and alike[0][0]:
+            heirs[i] = now_at[alike[0][3]]
         elif same_place:
             heirs[i] = same_place[0]
         elif len(words) == len(gained) == 1:
             heirs[i] = next(iter(gained))
+        elif alike:
+            heirs[i] = now_at[alike[0][3]]
     return heirs
 
 
@@ -441,10 +445,10 @@ def correct_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, old_co
 
 
 def only_from(conn: sqlite3.Connection, user_id: int, entry_id: int, term_id: int) -> bool:
-    """Whether this one logged term is all that put the entry in the bank as a term of its own."""
+    """Whether this one logged term is all that put the entry in the bank."""
     return conn.execute(
         "SELECT 1 FROM bank_entry_concepts b JOIN concepts c ON c.id = b.concept_id"
-        " WHERE b.bank_entry_id = ? AND b.role = 'TERM' AND (c.category = ? OR EXISTS"
+        " WHERE b.bank_entry_id = ? AND (c.category = ? OR EXISTS"
         " (SELECT 1 FROM study_terms t JOIN study_sessions s ON s.id = t.study_session_id"
         "  WHERE t.concept_id = b.concept_id AND s.user_id = ? AND t.id != ?))",
         (entry_id, MANUAL_CATEGORY, user_id, term_id)).fetchone() is None
@@ -452,10 +456,10 @@ def only_from(conn: sqlite3.Connection, user_id: int, entry_id: int, term_id: in
 
 def saved_as_words(row: sqlite3.Row, text: str) -> bool:
     """Whether a term of several words was kept as its one content word: "te extraño" as extrañar. "la compra"
-    is simply the noun with its article."""
+    is simply the noun with its article, and so is "el poder", though poder is a verb too."""
     words = tokens(text)
     return row["kind"] == "WORD" and len(words) > 1 and (
-        row["pos"] == "VERB" or sum(w not in _ARTICLES for w in words) > 1)
+        row["pos"] == "VERB" and words[0] in ("la", "los", "las") or sum(w not in _ARTICLES for w in words) > 1)
 
 
 def forget_terms(conn: sqlite3.Connection, user_id: int, concept_ids: list[int]) -> int:
