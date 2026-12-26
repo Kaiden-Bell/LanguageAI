@@ -40,6 +40,9 @@ class EntryCtx:
     table: dict | None = None  # verb conjugation table
     phrase_words: list[dict] = field(default_factory=list)  # for phrases: the analysed words
 
+    # A phrase and the words inside it: asking about one can give away the other.
+    related: set[int] = field(default_factory=set)
+
     @property
     def is_verb(self) -> bool:
         return self.kind == "WORD" and self.table is not None
@@ -88,6 +91,13 @@ def load_entries(conn: sqlite3.Connection, verbs: VerbData, user_id: int) -> lis
             by_lexeme.setdefault(r["lexeme_id"], []).append(e)
 
     by_id = {e.id: e for e in entries}
+    for link in conn.execute(
+        "SELECT p.id AS phrase, b.bank_entry_id AS word FROM bank_entries p JOIN bank_entry_concepts b"
+        " ON b.concept_id = p.concept_id AND b.role = 'IN_PHRASE' WHERE p.user_id = ? AND p.kind = 'PHRASE'", (user_id,)
+    ):
+        if link["word"] in by_id:
+            by_id[link["phrase"]].related.add(link["word"])
+            by_id[link["word"]].related.add(link["phrase"])
     for f in conn.execute(
         "SELECT f.bank_entry_id, f.form, f.analysis_json FROM bank_forms f JOIN bank_entries e ON e.id = f.bank_entry_id"
         " WHERE e.user_id = ? ORDER BY f.first_seen_at", (user_id,)

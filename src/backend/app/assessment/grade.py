@@ -249,6 +249,9 @@ def _mark_graded(conn: sqlite3.Connection, user_id: int, assessment_id: int, now
 def _save_evidence(conn: sqlite3.Connection, item: sqlite3.Row, feedback: ItemFeedback) -> None:
     """One concept_evidence row per target concept of the question."""
     ids = {c["token"]: c["id"] for c in json.loads(item["expected_criteria_json"])["concepts"]}
+    entry = conn.execute("SELECT concept_id FROM bank_entries WHERE id = ?", (item["bank_entry_id"],)).fetchone()
+    if entry and len(ids) == 1:
+        ids = dict.fromkeys(ids, entry["concept_id"])  # the word may have been filed again since it was asked
     for record in feedback.evidence:
         conn.execute(
             "INSERT INTO concept_evidence (concept_id, assessment_item_id, modality, evidence_type,"
