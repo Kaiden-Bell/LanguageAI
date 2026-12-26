@@ -4,6 +4,7 @@ import './Question.css'
 import './Results.css'
 import { api, QUIZ_GRADING_EVENT, setCsrfToken, setSignedOutHandler, type Award, type GradedNotice, type Theme, type User } from './api'
 import Assessment from './Assessment'
+import logo from './assets/logo.svg'
 import Bar, { type View } from './Bar'
 import ChangePassword from './ChangePassword'
 import Login from './Login'
@@ -261,7 +262,10 @@ function App() {
   return (
     <div className="shell">
       <header className="top">
-        <span className="brand-name">Language AI</span>
+        <span className="brand-name">
+          <img src={logo} alt="" width="28" height="28" />
+          Language AI
+        </span>
         {signedIn && <Bar view={view} grading={grading.length > 0} onGo={go} />}
       </header>
       <main className="stage" data-view={signedIn ? view : 'signin'}>

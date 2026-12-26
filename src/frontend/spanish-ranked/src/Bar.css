@@ -14,6 +14,9 @@
 }
 
 .brand-name {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
   font: 400 1.3rem/1 var(--font-display);
   white-space: nowrap;
 }

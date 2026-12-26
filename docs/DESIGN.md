@@ -33,7 +33,7 @@ Dark only (`color-scheme: dark`). There is no light theme.
 ## Layout
 
 - **The bar** (`Bar.tsx`, `Bar.css`) is the only frame around a page. Three places (Today, Quiz, Notebook), then **+ Log**, then Settings. Logging is something you do, not somewhere you go, so it is a button and can be reached from every screen except an open question.
-  - **On a computer** it runs along the top, with the brand first. The current place has an olive line under it.
+  - **On a computer** it runs along the top, with the brand first: the mark, then the name in the display font. The current place has an olive line under it.
   - **At 760px and below** it moves to the bottom, within reach of a thumb, with an icon over each name. It is sticky, not fixed, so the end of a page never hides behind it. Notices sit above it.
   - A quiz being graded shows beside Quiz: a pulsing dot, with the word "Grading" where there is room.
   - Choosing the place that is already open starts it afresh, so Notebook leads from a word back to the list.
