@@ -37,6 +37,14 @@ def test_irregular_forms_are_told_from_the_regular_ones_of_the_same_verb(verbs, 
     assert odd <= found and not plain & found
 
 
+@pytest.mark.parametrize("tense,person,form,odd", [
+    ("part", None, "argüido", False), ("impf", "yo", "argüía", False), ("pret", "3s", "arguyó", False),
+    ("pres", "yo", "arguyo", True),
+])
+def test_a_verb_spelled_with_a_diaeresis_keeps_its_sound(tense, person, form, odd):
+    assert is_irregular("argüir", tense, person, form) is odd
+
+
 def test_the_word_page_marks_met_forms_and_the_table(settings):
     client = make_client(settings, sources(enabled=False))
     try:

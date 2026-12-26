@@ -59,7 +59,8 @@ def _sound(form: str) -> str:
 
 
 def _expected(infinitive: str, tense: str, person: str | None) -> str | None:
-    plain = _strip_accents(infinitive.casefold().replace("ñ", "N")).replace("N", "ñ")
+    kept = infinitive.casefold().replace("ñ", "N").replace("ü", "U")  # these two change the sound
+    plain = _strip_accents(kept).replace("N", "ñ").replace("U", "ü")
     group = plain[-2:]
     if group not in _STEM:
         return None
