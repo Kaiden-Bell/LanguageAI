@@ -153,7 +153,7 @@ docker compose cp languageai:/tmp/backup.db ./languageai-backup.db
 
 ## API
 
-Scripts and assistants on your machine can add words and log study sessions with a key from **Settings > API keys**. See [docs/API.md](docs/API.md).
+Scripts and assistants on your machine can add words and log study sessions with a key from **Settings > API keys**. See [docs/API.md](docs/API.md). To save a daily ChatGPT conversation as study, see [docs/DAILY_CHECK.md](docs/DAILY_CHECK.md).
 
 ## Development
 
