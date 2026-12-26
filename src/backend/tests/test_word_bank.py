@@ -557,6 +557,30 @@ def test_ser_and_ir_are_told_apart_by_meaning_then_by_what_follows(verbs, text, 
     assert [w.lemma for w in analyze(text, verbs, meaning).words if w.pos == "VERB"] == ([verb] if verb else [])
 
 
+@pytest.mark.parametrize("text,meaning,verb", [
+    ("fui a Madrid", "I've been to Madrid", "ir"), ("me fui", "I was leaving", "ir"), ("se fue", "he was gone", "ir"),
+    ("me fue imposible", "it was impossible for me", "ser"), ("fue a las tres", "it was at three", "ser"),
+    ("fue rápidamente a casa", None, "ir"), ("que fuera conmigo", None, "ir"),
+])
+def test_leaving_and_having_been_somewhere_are_ir(verbs, text, meaning, verb):
+    assert [w.lemma for w in analyze(text, verbs, meaning).words if w.pos == "VERB"] == [verb]
+
+
+@pytest.mark.parametrize("text,meaning,verb", [
+    ("que te mejores", None, "mejorar"), ("mejores", "you get better", "mejorar"), ("mejores", None, None),
+    ("los mejores", None, None), ("mejores amigos", None, None), ("no pares", None, "parar"), ("dos pares", None, None),
+    ("espero que funciones", None, "funcionar"), ("las funciones", None, None), ("los valores", None, None),
+    ("te luces", None, "lucir"), ("luces bien", None, "lucir"), ("las luces", None, None),
+    ("completa la frase", None, "completar"), ("la frase completa", None, None), ("arma un plan", None, "armar"),
+    ("un arma", None, None), ("informe a su jefe", None, "informar"), ("informe médico", None, None),
+    ("ha significado mucho", None, "significar"), ("el significado", None, None), ("limpio la casa", None, "limpiar"),
+    ("cosa el lunes", None, None), ("más tarde el perro", None, None),
+])
+def test_everyday_words_are_still_verbs_where_only_a_verb_fits(verbs, text, meaning, verb):
+    found = [w.lemma for w in analyze(text, verbs, meaning).words if w.pos == "VERB" and w.lemma != "esperar"]
+    assert found == ([verb] if verb else [])
+
+
 def test_startup_moves_ser_out_of_ir(settings, monkeypatch):
     client = make_client(settings, sources(enabled=False))
     monkeypatch.setattr("app.lexicon.analyze._ser_or_ir", lambda *_: "ir")  # as it was read before
@@ -571,6 +595,31 @@ def test_startup_moves_ser_out_of_ir(settings, monkeypatch):
             "SELECT l.lemma, f.form FROM bank_forms f JOIN bank_entries e ON e.id = f.bank_entry_id"
             " JOIN lexemes l ON l.id = e.lexeme_id")}
         assert {("ser", "fue"), ("ir", "fui")} <= forms and ("ir", "fue") not in forms
+
+
+def test_a_repaired_word_keeps_its_answers_but_not_the_meaning_of_ir(settings, monkeypatch):
+    client = make_client(settings, sources(enabled=False))
+    monkeypatch.setattr("app.lexicon.analyze._ser_or_ir", lambda *_: "ir")
+    add(client, "fue bueno")
+    client.__exit__(None, None, None)
+    monkeypatch.undo()
+    with closing(db.connect(settings.db_path)) as conn, conn:
+        ir = conn.execute("SELECT e.id, e.user_id, e.concept_id FROM bank_entries e JOIN lexemes l ON l.id = e.lexeme_id"
+                          " WHERE l.lemma = 'ir'").fetchone()
+        conn.execute("UPDATE bank_entries SET user_translation = 'to go', hits = 1 WHERE id = ?", (ir["id"],))
+        quiz = conn.execute("INSERT INTO assessments (user_id, language_code, status) VALUES (?, 'es', 'GRADED')",
+                            (ir["user_id"],)).lastrowid
+        item = conn.execute("INSERT INTO assessment_items (assessment_id, bank_entry_id, prompt, expected_criteria_json)"
+                            " VALUES (?, ?, 'fue', '{}')", (quiz, ir["id"])).lastrowid
+        conn.execute("INSERT INTO concept_evidence (concept_id, assessment_item_id, evidence_type, outcome, modality,"
+                     " assistance_level) VALUES (?, ?, 'ASSESSMENT', 'HIT', 'READING', 'UNASSISTED')", (ir["concept_id"], item))
+        conn.execute("INSERT OR IGNORE INTO pending_jobs VALUES ('regroup_forms')")
+    make_client(settings, sources(enabled=False)).__exit__(None, None, None)
+    with closing(db.connect(settings.db_path)) as conn:
+        row = conn.execute("SELECT l.lemma, e.user_translation, e.hits, (SELECT COUNT(*) FROM concept_evidence c"
+                           " WHERE c.concept_id = e.concept_id) AS answers FROM bank_entries e"
+                           " JOIN lexemes l ON l.id = e.lexeme_id WHERE l.lemma IN ('ser', 'ir')").fetchall()
+        assert [tuple(r) for r in row] == [("ser", None, 1, 1)]
 
 
 def test_startup_moves_everyday_words_out_of_the_verbs(settings, monkeypatch):

@@ -6,10 +6,8 @@ Words that lean towards the verb ("espera", "falta", "cuesta") are left out on p
 
 # Nobody uses the verb (asir, ademar, papar): never read as one.
 NEVER_VERB = frozenset("""
-así además adelante arriba abajo jamás ojalá enfrente incluso papá papás mamá mamás bebé bebés sed revés escándalo tomate
-veces meses pies flores luces redes olas mentes colores valores doctores mejores razones relaciones condiciones acciones
-ocasiones funciones emociones posiciones cuestiones soluciones lesiones estaciones sesiones reacciones presiones
-animales papeles niveles señales muebles intereses fines pares tales iguales finales generales oficiales criminales
+así además arriba abajo jamás ojalá incluso papá papás mamá mamás bebé bebés sed revés escándalo tomate
+veces meses pies flores redes olas mentes colores doctores animales muebles fines tales finales generales oficiales criminales
 comerciales culturales legales morales federales fundamentales industriales centrales españoles española españolas azules
 """.split())
 
@@ -43,7 +41,15 @@ mayo importe borde parto coro duelo resumen prestigio juramento comando certific
 fragmento enfoque ajuste barro tronco timbre ajo tiroteo reglamento domicilio agosto
 abogado soldado diputado cuñado impuesto significado
 """.split()
+# Plurals that are also "that you ..." of a verb in daily use: "las funciones", but "espero que funciones".
+_FEMININE_ES = """
+luces razones relaciones condiciones acciones ocasiones funciones emociones posiciones cuestiones soluciones lesiones
+estaciones sesiones reacciones presiones señales
+""".split()
+_MASCULINE_ES = "valores papeles niveles intereses pares".split()
+_EITHER_ES = frozenset("mejores iguales".split())  # los mejores, las mejores
 _OTHER = """
+adelante enfrente
 nada cerca apenas fuera frío fría frías lleno limpio seco seca secas largo larga largas junto junta juntas listo
 contento contenta contentas harto harta hartas libre libres activo sano corto suelto tranquilo medio media encima uno
 alegre alegres completo correcto entero estrecho fino grave graves justo presente quieto salvo vacío doble dobles
@@ -80,9 +86,9 @@ def _with_plurals(words: list[str]) -> frozenset[str]:
     return frozenset(words) | {f"{w}s" for w in words}
 
 
-_FEMININE_ALL = _with_plurals(_FEMININE + _FEMININE_TOO) | {"sal"}
-_MASCULINE_ALL = _with_plurals(_MASCULINE + _MASCULINE_TOO)
-RARELY_VERB = _with_plurals(_FEMININE + _MASCULINE) | frozenset(_OTHER)
+_FEMININE_ALL = _with_plurals(_FEMININE + _FEMININE_TOO) | {"sal"} | frozenset(_FEMININE_ES)
+_MASCULINE_ALL = _with_plurals(_MASCULINE + _MASCULINE_TOO) | frozenset(_MASCULINE_ES)
+RARELY_VERB = (_with_plurals(_FEMININE + _MASCULINE) | frozenset(_OTHER + _FEMININE_ES + _MASCULINE_ES) | _EITHER_ES)
 # After a noun these describe it: "vino tinto". Left out: words that go with a verb too ("trabajo duro", "vino solo").
 _DESCRIBES = frozenset("tinto blanco rosado negro rojo verde azul amarillo dulce seco corto largo nuevo viejo antiguo "
                        "pequeño grande mexicano español famoso favorito típico".split())
@@ -102,10 +108,28 @@ _BEFORE_A_NOUN = frozenset("a con de desde durante en entre hacia hasta para por
                            "algunos algunas ningún ninguna cada buen buena buenos buenas mal mala gran primer "
                            "primera más tanto tanta hay tengo tienes tiene tenemos tienen tener".split())
 
+_HAVE = frozenset("he has ha hemos habéis han había habías habíamos habíais habían haya hayas hayamos hayáis hayan habré "
+                  "habrás habrá habremos habrán habría habrías habríamos habrían hubiera hubieras hubiéramos hubieran".split())
+# "completa la frase", "arma un plan": a noun or adjective isn't followed by one of these, unless it says when.
+_BEFORE_ITS_OBJECT = frozenset("el la los las un una unos unas mi mis tu tus su sus".split())
+DAYS = frozenset("lunes martes miércoles jueves viernes sábado sábados domingo domingos semana mes año verano invierno "
+                 "otoño primavera mañana tarde noche fin día".split())
+_ADVERBS = frozenset("nada cerca apenas fuera medio encima salvo adelante enfrente tarde uno".split())  # "cerca la casa"
+_VERB_BEFORE = {"luces": frozenset("bien mal muy tan como".split()), "informe": frozenset("a".split())}
+
+
+def _takes_an_object(word: str, before: list[str], after: list[str]) -> bool:
+    if after and after[0] in _VERB_BEFORE.get(word, ()):
+        return True
+    return (after[1:2] != [] and after[0] in _BEFORE_ITS_OBJECT and after[1] not in DAYS and word not in _ADVERBS
+            and before[-1:] != ["lo"])
+
 
 def _article_fits(article: str, word: str) -> bool:
     """"la pregunta" is the question; "la abrazo" is "I hug her"."""
     plural = word.endswith("s")
+    if word in _EITHER_ES:
+        return article in ("los", "las")
     if article == "los":
         return plural and word in _MASCULINE_ALL
     masculine = word in _MASCULINE_ALL or (word.removesuffix("s").endswith("o") and word not in _FEMININE_ALL)
@@ -120,8 +144,9 @@ def _described(word: str, after: list[str]) -> bool:
     return ending not in "ao" or (ending == "o") == (word in _MASCULINE_ALL)
 
 
-def is_not_the_verb(word: str, before: list[str], after: list[str], in_phrase: bool, subjunctive: bool) -> bool:
-    """Whether a word that could be a verb form is the noun, adjective or adverb of the same spelling here."""
+def is_not_the_verb(word: str, before: list[str], after: list[str], in_phrase: bool, tenses: set[str]) -> bool:
+    """Whether a word that could be a verb form is the noun, adjective or adverb of the same spelling here.
+    The tenses are those the verb form could be."""
     if word not in RARELY_VERB and word not in OFTEN_VERB:
         return False
     previous = before[-1] if before else None
@@ -129,10 +154,15 @@ def is_not_the_verb(word: str, before: list[str], after: list[str], in_phrase: b
         return True
     if _article_fits(previous or "", word):
         return before[-2:-1] == [] or before[-2] not in _BEFORE_AN_OBJECT
-    if subjunctive and previous in _BEFORE_A_SUBJUNCTIVE:
-        return False
+    if "part" in tenses and previous in _HAVE:
+        return False  # "ha significado mucho"
+    if "subj_pres" in tenses or "subj_impf" in tenses:
+        if previous in _BEFORE_A_SUBJUNCTIVE or (previous == "no" and word not in _OTHER):
+            return False  # "no pares"
     if word == "fuera" and previous in ("si", "como", "no"):
         return False  # "si fuera", "si no fuera por ti": if I were, if it weren't for you
     if previous in _PRONOUNS:
         return previous == "lo" and word in _OTHER  # "lo justo"
-    return word in RARELY_VERB or previous in _BEFORE_A_NOUN or _described(word, after)
+    if previous in _BEFORE_A_NOUN or _described(word, after):
+        return True
+    return word in RARELY_VERB and not _takes_an_object(word, before, after)

@@ -344,7 +344,7 @@ def _regroup_word_form(conn, verbs: VerbData, f: sqlite3.Row, saved: dict) -> bo
         return True  # also logged somewhere it really is the verb
     conn.execute("DELETE FROM bank_forms WHERE bank_entry_id = ? AND form = ?", (entry_id, form))
     if not others:
-        if word["pos"] != "VERB" and (f["user_translation"] or "").casefold().startswith("to "):
+        if (word["pos"] != "VERB" or saved["lemma"] == "ir") and (f["user_translation"] or "").casefold().startswith("to "):
             conn.execute("UPDATE bank_entries SET user_translation = NULL WHERE id = ?", (entry_id,))  # the infinitive's
         _absorb(conn, target, entry_id)
     return True
@@ -359,7 +359,12 @@ def _absorb(conn, target: int, source: int) -> None:
 
 
 def _inherit(conn, target: int, source: int) -> None:
-    """The practice history of one entry becomes the other's."""
+    """The practice history of one entry becomes the other's, and so do the answers it came from."""
+    conn.execute(
+        "UPDATE concept_evidence SET concept_id = (SELECT concept_id FROM bank_entries WHERE id = ?)"
+        " WHERE concept_id = (SELECT concept_id FROM bank_entries WHERE id = ?) AND assessment_item_id IN"
+        " (SELECT i.id FROM assessment_items i JOIN assessments a ON a.id = i.assessment_id"
+        "  WHERE a.user_id = (SELECT user_id FROM bank_entries WHERE id = ?))", (target, source, source))
     conn.execute("UPDATE bank_entries SET (box, due_at, last_tested_at, last_outcome) ="
                  " (SELECT box, due_at, last_tested_at, last_outcome FROM bank_entries WHERE id = ?)"
                  " WHERE id = ? AND last_tested_at IS NULL"
@@ -428,11 +433,6 @@ def correct_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, old_co
         # Filing the term gave it its meaning. What a mistaken form meant ("I would like") isn't what querer means.
         if heir == new[0] or row["lemma"] not in new_words:
             conn.execute("UPDATE bank_entries SET user_translation = ? WHERE id = ?", (row["user_translation"], heir))
-        conn.execute(
-            "UPDATE concept_evidence SET concept_id = (SELECT concept_id FROM bank_entries WHERE id = ?)"
-            " WHERE concept_id = (SELECT concept_id FROM bank_entries WHERE id = ?) AND assessment_item_id IN"
-            " (SELECT i.id FROM assessment_items i JOIN assessments a ON a.id = i.assessment_id WHERE a.user_id = ?)",
-            (heir, source, user_id))
     forget_terms(conn, user_id, [old_concept])
 
     # A word that stays may still list the mistake among the forms met.

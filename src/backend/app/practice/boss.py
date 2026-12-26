@@ -101,11 +101,13 @@ def start(conn: sqlite3.Connection, verbs: VerbData, user_id: int, total_xp: int
             skipped.append({"key": key, "label": label, "reason": "no Spanish voice on this device"})
             continue
         # Different words per stage where possible, so one known word can't carry the battle.
-        built = choose_items(remaining, n=count, focus="MIXED", listening=listening, allow_write=True, now=now,
-                             rng=rng, only=set(types))
-        if len(built) < count:
-            built = choose_items(entries, n=count, focus="MIXED", listening=listening, allow_write=True, now=now,
+        # A small bank first gives up keeping a phrase apart from its words, and only then asks a word again.
+        asked = {i.entry.id for i in items}
+        for pool in (remaining, [e for e in entries if e.id not in asked], entries):
+            built = choose_items(pool, n=count, focus="MIXED", listening=listening, allow_write=True, now=now,
                                  rng=rng, only=set(types))
+            if len(built) == count:
+                break
         if not built:
             skipped.append({"key": key, "label": label, "reason": "not enough material yet"})
             continue

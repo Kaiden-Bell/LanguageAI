@@ -12,7 +12,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from .english import is_english_word
-from .everyday import NEVER_VERB, is_not_the_verb
+from .everyday import DAYS, NEVER_VERB, is_not_the_verb
 from .grammar_terms import CLITICS, FUNCTION_WORDS
 from .verbs import FormMatch, VerbData
 
@@ -122,23 +122,28 @@ def _clitic_suffixes(word: str, n: int):
 _WAS = frozenset("was were be been is are am being wasn weren".split())
 _WENT = frozenset("go goes going gone went left leave".split())
 _REFLEXIVE = frozenset("me te se nos os".split())
+_LEFT = {("me", "fui"), ("te", "fuiste"), ("nos", "fuimos"), ("os", "fuisteis")}  # irse, whatever the meaning says
 _INTRODUCES = frozenset("el la los las lo un una unos unas mi mis tu tus su sus nuestro nuestra nuestros nuestras este esta "
                         "estos estas ese esa esos esas muy tan más menos que quien cuando donde como "
                         "yo tú vos él ella usted nosotros nosotras vosotros vosotras ellos ellas ustedes".split())
-_DAYS = frozenset("lunes martes miércoles jueves viernes sábado sábados domingo domingos semana mes año verano invierno "
-                  "otoño primavera mañana tarde noche fin día".split())
 _HOW_WHERE_WHEN = frozenset("ayer hoy anoche anteayer bien mal lejos cerca allí allá ahí aquí acá solo sola solos solas juntos "
                             "juntas temprano tarde pronto rápido despacio directo directamente después antes luego entonces "
-                            "también tampoco siempre nunca ya todos todas arriba abajo fuera dentro".split())
+                            "también tampoco siempre nunca ya todos todas arriba abajo fuera dentro "
+                            "conmigo contigo consigo".split())
 
 
-def _ser_or_ir(before: list[str], after: list[str], meaning: str) -> str:
+def _ser_or_ir(word: str, before: list[str], after: list[str], meaning: str) -> str:
     """Ir unless something says otherwise: alone, "fui" is usually "I went"."""
-    english = set(tokens(meaning))
+    said = tokens(meaning)
+    english = set(said)
+    if before and (before[-1] == "se" or (before[-1], word) in _LEFT):
+        return "ir"
+    if english & {"going", "leaving"} or ("been", "to") in zip(said, said[1:]):
+        return "ir"  # "I was leaving", "I've been to Madrid"
     if bool(english & _WAS) != bool(english & _WENT):
         return "ser" if english & _WAS else "ir"
     if before and before[-1] in _REFLEXIVE:
-        return "ir"  # "se fue"
+        return "ir"  # "me fue bien"
     if not after:
         return "ir"
     following = after[0]
@@ -147,8 +152,8 @@ def _ser_or_ir(before: list[str], after: list[str], meaning: str) -> str:
     if following in _INTRODUCES:
         if following in ("muy", "tan", "más", "menos"):
             return "ir" if after[1:2] and after[1] in _HOW_WHERE_WHEN else "ser"
-        return "ir" if after[1:2] and after[1] in _DAYS else "ser"  # "fue el lunes" could be either
-    if following in FUNCTION_WORDS or following in _HOW_WHERE_WHEN or following.endswith(("ando", "iendo")):
+        return "ir" if after[1:2] and after[1] in DAYS else "ser"  # "fue el lunes" could be either
+    if following in FUNCTION_WORDS or following in _HOW_WHERE_WHEN or following.endswith(("ando", "iendo", "mente")):
         return "ir"
     return "ser"  # an adjective or a noun: "fue bueno"
 
@@ -170,10 +175,10 @@ def _analyze_word(word: str, before: list[str], after: list[str], in_phrase: boo
     if word in NEVER_VERB:
         return WordAnalysis(word, word, None, alternatives=infinitives)
     if not as_verb and not clitics and is_not_the_verb(
-            word, before, after, in_phrase, any(m.tense.startswith("subj") for m in matches)):
+            word, before, after, in_phrase, {m.tense for m in matches}):
         return WordAnalysis(word, word, None, alternatives=infinitives)
     if not clitics and {"ser", "ir"} <= set(infinitives):
-        likely = _ser_or_ir(before, after, meaning)
+        likely = _ser_or_ir(word, before, after, meaning)
         infinitives.sort(key=lambda verb: verb != likely)
     lemma = infinitives[0]
     return WordAnalysis(
