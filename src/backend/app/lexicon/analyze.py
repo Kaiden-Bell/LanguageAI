@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from .english import is_english_word
 from .everyday import DAYS, NEVER_VERB, is_not_the_verb
 from .grammar_terms import CLITICS, FUNCTION_WORDS
-from .verbs import FormMatch, VerbData
+from .verbs import ONLY_MEANS, FormMatch, VerbData
 
 _WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 
@@ -182,6 +182,9 @@ def _analyze_word(word: str, before: list[str], after: list[str], in_phrase: boo
     if not clitics and {"ser", "ir"} <= set(infinitives):
         likely = _ser_or_ir(word, before, after, meaning)
         infinitives.sort(key=lambda verb: verb != likely)
+    if len(infinitives) > 1 and meaning:
+        said = set(tokens(meaning))
+        infinitives.sort(key=lambda verb: not said & ONLY_MEANS.get(verb, frozenset()))
     lemma = infinitives[0]
     return WordAnalysis(
         surface=word, lemma=lemma, pos="VERB",

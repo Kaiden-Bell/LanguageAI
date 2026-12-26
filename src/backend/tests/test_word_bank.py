@@ -518,9 +518,19 @@ def test_startup_repairs_terms_saved_before_parsing(settings):
 @pytest.mark.parametrize("form,lemma", [
     ("eres", "ser"), ("era", "ser"), ("haciendo", "hacer"), ("veo", "ver"), ("creo", "creer"), ("siento", "sentir"),
     ("fui", "ir"), ("ven", "venir"), ("sé", "saber"), ("crea", "crear"), ("sentado", "sentar"),
+    ("salgo", "salir"), ("sale", "salir"), ("vengo", "venir"), ("venga", "venir"), ("sea", "ser"), ("vive", "vivir"),
+    ("vivo", "vivir"), ("podemos", "poder"), ("vende", "vender"), ("consume", "consumir"), ("podar", "podar"),
 ])
 def test_a_shared_form_is_read_as_the_verb_people_mean(verbs, form, lemma):
     assert analyze(form, verbs).head.lemma == lemma
+
+
+@pytest.mark.parametrize("form,meaning,verb", [
+    ("vengo", "I avenge", "vengar"), ("vengo", "I come", "venir"), ("vende", "he bandages", "vendar"),
+    ("podamos", "we prune", "podar"), ("podemos", "we can", "poder"), ("vendo", "I sell", "vender"),
+])
+def test_a_meaning_can_only_be_one_of_two_verbs(verbs, form, meaning, verb):
+    assert analyze(form, verbs, meaning).head.lemma == verb
 
 
 @pytest.mark.parametrize("text,meaning,verb", [
