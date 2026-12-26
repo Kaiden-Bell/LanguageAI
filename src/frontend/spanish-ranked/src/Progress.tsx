@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { api, ApiError, type AnalyticsPeriod, type AnalyticsPoint, type AnalyticsReport } from './api'
 import RankProgress from './RankProgress'
 import SkillProfile from './SkillProfile'
@@ -170,6 +170,12 @@ function Rank({ report, onBoss }: { report: AnalyticsReport; onBoss: () => void 
   )
 }
 
+/** Everything in the last 30 days happened in the last 7: most of a 30-day chart would be empty. */
+function fitsAWeek({ period, series }: AnalyticsReport) {
+  const active = (points: AnalyticsPoint[]) => points.some((p) => p.xp > 0 || p.study_minutes > 0)
+  return period === '30d' && active(series.slice(-7)) && !active(series.slice(0, -7))
+}
+
 export default function Progress({ refresh, onBack, onBoss }: {
   refresh: number
   onBack: () => void
@@ -179,12 +185,18 @@ export default function Progress({ refresh, onBack, onBoss }: {
   const [report, setReport] = useState<AnalyticsReport | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  // Only the first load picks the period. After that it is the learner's.
+  const settled = useRef(false)
 
   useEffect(() => {
     const controller = new AbortController()
     api.analytics(period, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return
+        if (!settled.current) {
+          settled.current = true
+          if (fitsAWeek(data)) return setPeriod('7d')
+        }
         setReport(data)
         setError('')
       })
@@ -208,6 +220,7 @@ export default function Progress({ refresh, onBack, onBoss }: {
               {PERIODS.map(({ value, label }) => (
                 <button key={value} aria-pressed={period === value} onClick={() => {
                   if (value !== period) {
+                    settled.current = true
                     setError('')
                     setPeriod(value)
                   }
