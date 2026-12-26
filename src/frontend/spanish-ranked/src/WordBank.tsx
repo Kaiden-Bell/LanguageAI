@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type KeyboardEvent, type SyntheticEvent } from 'react'
 import { api, ApiError, type BankAddResult, type BankSummary } from './api'
 import { PreviewChip } from './TermPreview'
+import { Covered, HideTranslations } from './Covered'
 import { STRENGTH_LABEL } from './labels'
 import { usePages } from './usePages'
 import LoadError from './LoadError'
@@ -110,9 +111,11 @@ export function AddWords({ onAdded, onClose, onOpen }: {
 }
 
 /** The notebook by word: each with its meaning and the learner's own newest sentence. */
-export function WordRows({ q, refresh, onOpen, onStudy, onAdd }: {
+export function WordRows({ q, refresh, covered, onCover, onOpen, onStudy, onAdd }: {
   q: string
   refresh: number
+  covered: boolean
+  onCover: (covered: boolean) => void
   onOpen: (id: number, form?: string | null) => void
   onStudy: () => void
   onAdd: () => void
@@ -155,20 +158,22 @@ export function WordRows({ q, refresh, onOpen, onStudy, onAdd }: {
             <option value="weak">Needs practice first</option>
           </select>
         </label>
+        <HideTranslations covered={covered} onCover={onCover} />
       </div>
       {!page.total && <p className="status">{q ? `Nothing matches “${q}”.` : 'Nothing here yet.'}</p>}
       <ul className="n-rows">
         {page.items.map((e) => (
-          <li key={e.id}>
-            <button className="n-row" onClick={() => onOpen(e.id, e.matched_form)}>
-              <span className="n-row-head">
-                <span className={`n-headword${e.strength === 'learning' || e.strength === 'strong' ? ' lit' : ''}`} lang="es">{e.headword}</span>
-                {e.matched_form && <span className="form-match" title={`${e.matched_form} is a form of ${e.headword}`}>{e.matched_form}</span>}
-                <span className="n-meaning">{e.translation ?? (e.lookup_status === 'pending' ? 'looking up…' : 'no meaning yet')}</span>
-              </span>
-              <span className={`n-status ${e.strength}`}>{STRENGTH_LABEL[e.strength]}</span>
-              {e.sentence && <span className="n-own" lang="es">{e.sentence}</span>}
-            </button>
+          <li key={e.id} className="n-row">
+            <span className="n-row-head">
+              {/* Its hit area is the whole row (Notebook.css). Reveal sits on top of it. */}
+              <button className={`n-headword${e.strength === 'learning' || e.strength === 'strong' ? ' lit' : ''}`} lang="es"
+                onClick={() => onOpen(e.id, e.matched_form)}>{e.headword}</button>
+              {e.matched_form && <span className="form-match" title={`${e.matched_form} is a form of ${e.headword}`}>{e.matched_form}</span>}
+              {covered && e.translation ? <Covered word={e.headword} meaning={e.translation} />
+                : <span className="n-meaning">{e.translation ?? (e.lookup_status === 'pending' ? 'looking up…' : 'no meaning yet')}</span>}
+            </span>
+            <span className={`n-status ${e.strength}`}>{STRENGTH_LABEL[e.strength]}</span>
+            {e.sentence && <span className="n-own" lang="es">{e.sentence}</span>}
           </li>
         ))}
       </ul>
