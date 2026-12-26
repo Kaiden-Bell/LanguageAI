@@ -1,4 +1,4 @@
-"""Daily recap, warm-up and the skill profile."""
+"""Today, warm-up and the skill profile."""
 
 import json
 
@@ -34,47 +34,6 @@ def finish(api, raw_db, quiz, wrong=()):
     return body
 
 
-# ---------------------------------------------------------------- recap
-
-
-def test_recap_with_no_history_is_an_honest_empty_state(api):
-    assert api.get("/api/recap").json() == {"empty": True, "warmup_done_today": False}
-
-
-def test_recap_shows_last_sessions_words_and_what_is_due(api):
-    log_study(api, context_text="Canción: Te extraño", terms=["extrañan", "te extrañan mucho", "poder"])
-    r = api.get("/api/recap").json()
-    assert not r["empty"] and r["sessions"][0]["context_text"] == "Canción: Te extraño"
-    assert {e["headword"] for e in r["sessions"][0]["entries"]} == {"extrañar", "te extrañan mucho", "poder"}
-    assert r["due_count"] >= 3 and r["weak"] == [] and r["warmup_done_today"] is False
-    assert r["last_quiz"] is None
-
-
-def test_a_learner_back_after_a_week_still_sees_their_material(api, raw_db):
-    log_study(api)
-    raw_db.execute("UPDATE study_sessions SET created_at = '2026-01-01T10:00:00Z'")
-    raw_db.commit()
-    r = api.get("/api/recap").json()
-    assert len(r["sessions"]) == 1 and r["sessions"][0]["entries"]
-
-
-def test_missed_words_show_up_as_weak_in_the_recap(api, raw_db):
-    log_study(api)
-    q = api.post("/api/assessments", json={"focus": "MIXED"}).json()
-    missed = next(i for i in q["items"] if i["item_type"] != "WRITE")
-    finish(api, raw_db, q, wrong={missed["id"]})
-    r = api.get("/api/recap").json()
-    assert missed["entry_id"] in [w["id"] for w in r["weak"]]
-    assert r["last_quiz"]["total"] == len(q["items"]) and r["last_quiz"]["correct"] == len(q["items"]) - 1
-
-
-def test_reading_the_recap_pays_nothing(api, raw_db):
-    log_study(api)
-    before = raw_db.execute("SELECT COUNT(*) FROM xp_events").fetchone()[0]
-    api.get("/api/recap")
-    assert raw_db.execute("SELECT COUNT(*) FROM xp_events").fetchone()[0] == before
-
-
 # ---------------------------------------------------------------- warm-up
 
 
@@ -98,7 +57,7 @@ def test_only_the_first_warmup_of_the_day_pays_but_every_one_counts(api, raw_db)
     second = finish(api, raw_db, api.post("/api/warmups").json())
     assert second["award"]["base_xp"] == 0 and second["award"]["awarded_xp"] == 0
     assert len(xp_events(raw_db, "WARMUP")) == 2  # both recorded: the streak counts them
-    assert api.get("/api/recap").json()["warmup_done_today"] is True
+    assert api.post("/api/today").json()["state"] == "done"
     # Warm-up XP has its own cap and does not use up quiz XP.
     assert first["award"]["awarded_xp"] <= rules.DAILY_XP_CAP["WARMUP"]
 
@@ -233,7 +192,7 @@ def test_correcting_a_session_keeps_a_started_warmup(api):
     log_study(api)
     warmup = today(api)["warmup"]
     api.post(f"/api/assessments/{warmup['id']}/answers", json={"item_id": warmup["items"][0]["id"], "text": "zzz"})
-    session_id = api.get("/api/study-sessions").json()["items"][0]["id"]
+    session_id = api.get("/api/notebook").json()["items"][0]["id"]
     api.patch(f"/api/study-sessions/{session_id}", json={"context_text": "A call"})
     assert api.post("/api/warmups").json()["id"] == warmup["id"]
 

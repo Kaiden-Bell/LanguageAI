@@ -151,12 +151,7 @@ The endpoint is `POST /api/assessments/{id}/answers`.
 
 ## Phase 3: Daily recap and warm-up (built)
 
-- **`GET /api/recap`** covers:
-  - sessions since your last active day, or the last 3 sessions if that is more
-  - new words
-  - weak words, and how many are due
-  - the last quiz
-- **`POST /api/today`** is what the home screen opens on: today's warm-up, a prompt to save a first word, or the finished day. It replaced the recap card, so the app no longer reads `GET /api/recap`.
+- **`POST /api/today`** is what the home screen opens on: today's warm-up, a prompt to save a first word, or the finished day. It replaced the recap card and its endpoint.
 - **The warm-up** is offered on the first visit of a day:
   - it opens on a sentence the learner saved, when there is one
   - an unfinished one is carried on with the same day

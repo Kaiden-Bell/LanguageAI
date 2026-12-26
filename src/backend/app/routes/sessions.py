@@ -1,11 +1,11 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .. import study
 from ..deps import CurrentUser, get_db, ready_user
 from ..lexicon import bank, notebook
-from ..schemas import StudySessionCreated, StudySessionIn, StudySessionOut, StudySessionPage, StudySessionPatch
+from ..schemas import StudySessionCreated, StudySessionIn, StudySessionOut, StudySessionPatch
 
 router = APIRouter(prefix="/api/study-sessions", tags=["study-sessions"])
 
@@ -18,17 +18,6 @@ def create_study_session(
                            request.app.state.settings.tz)
     request.app.state.enricher.kick()
     return created
-
-
-@router.get("", response_model=StudySessionPage)
-def list_study_sessions(
-    limit: int = Query(50, ge=1, le=100),
-    offset: int = Query(0, ge=0),
-    user: CurrentUser = Depends(ready_user),
-    conn=Depends(get_db),
-):
-    """Newest first."""
-    return study.newest(conn, user.id, limit, offset)
 
 
 @router.get("/{session_id}", response_model=StudySessionOut)

@@ -32,7 +32,6 @@ def test_quiz_and_warmup_lengths_follow_the_settings(api, raw_db):
     api.patch("/api/settings", json={"quiz_items": 8, "warmup_items": 3})
     assert len(api.post("/api/assessments", json={"focus": "MIXED"}).json()["items"]) == 8
     assert len(api.post("/api/assessments", json={"focus": "SENTENCES"}).json()["items"]) == rules.SENTENCE_QUIZ_ITEMS
-    assert api.get("/api/recap").json()["warmup_items"] == 3
     assert len(api.post("/api/warmups").json()["items"]) == 3
 
 
@@ -74,7 +73,7 @@ def test_reset_starts_over_but_keeps_the_account_settings_and_dictionary(api, ra
         assert raw_db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table
     p = api.get("/api/progress").json()
     assert p["total_xp"] == 0 and p["streak"]["current"] == 0 and p["rank"]["name"] == rules.RANKS[0][1]
-    assert api.get("/api/recap").json()["empty"] is True
+    assert api.post("/api/today").json()["state"] == "capture"
     assert api.get("/api/settings").json()["quiz_items"] == 6
     assert raw_db.execute("SELECT COUNT(*) FROM lexemes").fetchone()[0] == lexemes  # shared dictionary data stays
     log_study(api)  # and the learner can start again straight away
