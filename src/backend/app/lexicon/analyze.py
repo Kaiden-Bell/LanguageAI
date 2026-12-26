@@ -146,6 +146,8 @@ def _ser_or_ir(word: str, before: list[str], after: list[str], meaning: str) -> 
         return "ir"  # "me fue bien"
     if not after:
         return "ir"
+    if after[0].endswith("mente"):
+        after = after[1:] or ["ahí"]  # "fue realmente bueno", "fue rápidamente a casa"
     following = after[0]
     if following == "por":
         return "ser" if "si" in before[-2:] else "ir"  # "si no fuera por ti": if it weren't for you
@@ -153,7 +155,7 @@ def _ser_or_ir(word: str, before: list[str], after: list[str], meaning: str) -> 
         if following in ("muy", "tan", "más", "menos"):
             return "ir" if after[1:2] and after[1] in _HOW_WHERE_WHEN else "ser"
         return "ir" if after[1:2] and after[1] in DAYS else "ser"  # "fue el lunes" could be either
-    if following in FUNCTION_WORDS or following in _HOW_WHERE_WHEN or following.endswith(("ando", "iendo", "mente")):
+    if following in FUNCTION_WORDS or following in _HOW_WHERE_WHEN or following.endswith(("ando", "iendo")):
         return "ir"
     return "ser"  # an adjective or a noun: "fue bueno"
 
@@ -174,7 +176,7 @@ def _analyze_word(word: str, before: list[str], after: list[str], in_phrase: boo
     infinitives = list(dict.fromkeys(m.infinitive for m in matches))
     if word in NEVER_VERB:
         return WordAnalysis(word, word, None, alternatives=infinitives)
-    if not as_verb and not clitics and is_not_the_verb(
+    if not as_verb and is_not_the_verb(
             word, before, after, in_phrase, {m.tense for m in matches}):
         return WordAnalysis(word, word, None, alternatives=infinitives)
     if not clitics and {"ser", "ir"} <= set(infinitives):

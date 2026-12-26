@@ -560,7 +560,7 @@ def test_ser_and_ir_are_told_apart_by_meaning_then_by_what_follows(verbs, text, 
 @pytest.mark.parametrize("text,meaning,verb", [
     ("fui a Madrid", "I've been to Madrid", "ir"), ("me fui", "I was leaving", "ir"), ("se fue", "he was gone", "ir"),
     ("me fue imposible", "it was impossible for me", "ser"), ("fue a las tres", "it was at three", "ser"),
-    ("fue rápidamente a casa", None, "ir"), ("que fuera conmigo", None, "ir"),
+    ("fue rápidamente a casa", None, "ir"), ("fue realmente bueno", None, "ser"), ("fue así", None, "ser"), ("que fuera conmigo", None, "ir"),
 ])
 def test_leaving_and_having_been_somewhere_are_ir(verbs, text, meaning, verb):
     assert [w.lemma for w in analyze(text, verbs, meaning).words if w.pos == "VERB"] == [verb]
@@ -575,9 +575,14 @@ def test_leaving_and_having_been_somewhere_are_ir(verbs, text, meaning, verb):
     ("un arma", None, None), ("informe a su jefe", None, "informar"), ("informe médico", None, None),
     ("ha significado mucho", None, "significar"), ("el significado", None, None), ("limpio la casa", None, "limpiar"),
     ("cosa el lunes", None, None), ("más tarde el perro", None, None),
+    ("¿cuánto dura?", None, "durar"), ("dura mucho", None, "durar"), ("está dura", None, None), ("dura", None, None),
+    ("no molesta", None, "molestar"), ("firme aquí", None, "firmar"), ("completa esto", None, "completar"),
+    ("está limpio el cuarto", None, None), ("está completa la lista", None, None), ("qué seria la situación", None, None),
+    ("tranquilo mi amor", None, None),
+    ("pescados", None, None), ("los pescados", None, None),
 ])
 def test_everyday_words_are_still_verbs_where_only_a_verb_fits(verbs, text, meaning, verb):
-    found = [w.lemma for w in analyze(text, verbs, meaning).words if w.pos == "VERB" and w.lemma != "esperar"]
+    found = [w.lemma for w in analyze(text, verbs, meaning).words if w.pos == "VERB" and w.lemma not in ("esperar", "estar")]
     assert found == ([verb] if verb else [])
 
 

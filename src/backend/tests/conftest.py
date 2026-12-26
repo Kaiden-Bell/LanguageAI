@@ -22,7 +22,7 @@ def cheap_password_hashing(monkeypatch):
 
 # A small, fixed verb set keeps tests fast and independent of a locally built full database.
 TEST_VERBS = (
-    "mejorar,completar,armar,significar,funcionar,valorar,lucir,informar,"
+    "pescar,durar,molestar,firmar,mejorar,completar,armar,significar,funcionar,valorar,lucir,informar,"
     "aguar,amigar,asir,mesar,animar,teñir,regresar,comprar,"
     "nadar,parar,soler,solar,traer,limpiar,ayudar,unir,"
     "erar,hacendar,veer,crear,creer,sentar,sentir,venir,saber,contar,tardar,coser,"

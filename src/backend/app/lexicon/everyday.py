@@ -7,7 +7,7 @@ Words that lean towards the verb ("espera", "falta", "cuesta") are left out on p
 # Nobody uses the verb (asir, ademar, papar): never read as one.
 NEVER_VERB = frozenset("""
 así además arriba abajo jamás ojalá incluso papá papás mamá mamás bebé bebés sed revés escándalo tomate
-veces meses pies flores redes olas mentes colores doctores animales muebles fines tales finales generales oficiales criminales
+veces meses pies flores redes olas mentes colores doctores animales papeles muebles fines tales finales generales oficiales criminales
 comerciales culturales legales morales federales fundamentales industriales centrales españoles española españolas azules
 """.split())
 
@@ -46,7 +46,7 @@ _FEMININE_ES = """
 luces razones relaciones condiciones acciones ocasiones funciones emociones posiciones cuestiones soluciones lesiones
 estaciones sesiones reacciones presiones señales
 """.split()
-_MASCULINE_ES = "valores papeles niveles intereses pares".split()
+_MASCULINE_ES = "valores niveles intereses pares".split()
 _EITHER_ES = frozenset("mejores iguales".split())  # los mejores, las mejores
 _OTHER = """
 adelante enfrente
@@ -54,9 +54,9 @@ nada cerca apenas fuera frío fría frías lleno limpio seco seca secas largo la
 contento contenta contentas harto harta hartas libre libres activo sano corto suelto tranquilo medio media encima uno
 alegre alegres completo correcto entero estrecho fino grave graves justo presente quieto salvo vacío doble dobles
 amargo ancho calvo maduro mudo tibio enfermo
-segundo segunda serio seria duro dura lindo linda caliente calientes antiguo antigua falso falsa desnudo desnuda positivo
+segundo segunda serio seria duro lindo linda caliente calientes antiguo antigua falso falsa desnudo desnuda positivo
 positiva ciego ciega preciso precisa honesto honesta firme firmes reciente recientes profundo profunda cristiano cristiana
-chino china amarillo amarilla extremo extrema obvio obvia sincero sincera violento violenta molesto molesta fijo fija
+chino china amarillo amarilla extremo extrema obvio obvia sincero sincera violento violenta molesto fijo fija
 romano romana tranquila tranquilas completa completas entera enteras activa activas secreta secretas justa justas
 falsas antiguas duras lindas serias vacía vacías concreto concreta frecuente frecuentes oculto oculta vago vaga latino latina atento atenta tenso tensa tinto
 """.split()
@@ -79,7 +79,7 @@ apoyo registro contrato curso trago ingreso anuncio combate diseño debate triun
 arreglo asalto encanto logro paro cultivo abuso retiro ahorro refuerzo envío rechazo consuelo sentido contenido
 bloqueo respaldo asilo abandono retorno
 """.split()
-_OTHER_TOO = ["sal", "ganas", "limpia", "limpias", "corta", "cortas", "llena", "llenas"]
+_OTHER_TOO = ["sal", "ganas", "limpia", "limpias", "corta", "cortas", "llena", "llenas", "dura", "molesta"]
 
 
 def _with_plurals(words: list[str]) -> frozenset[str]:
@@ -114,13 +114,26 @@ _HAVE = frozenset("he has ha hemos habéis han había habías habíamos habíais
 _BEFORE_ITS_OBJECT = frozenset("el la los las un una unos unas mi mis tu tus su sus".split())
 DAYS = frozenset("lunes martes miércoles jueves viernes sábado sábados domingo domingos semana mes año verano invierno "
                  "otoño primavera mañana tarde noche fin día".split())
-_ADVERBS = frozenset("nada cerca apenas fuera medio encima salvo adelante enfrente tarde uno".split())  # "cerca la casa"
-_VERB_BEFORE = {"luces": frozenset("bien mal muy tan como".split()), "informe": frozenset("a".split())}
+# "cerca la casa", "tranquilo, mi amor", "comida una vez al día"
+_ADVERBS = frozenset("nada cerca apenas fuera medio encima salvo adelante enfrente tarde uno justo juntas quieto tranquilo "
+                     "tranquila comida".split())
+_VERB_BEFORE = {"luces": frozenset("bien mal muy tan como".split()), "informe": frozenset("a".split()),
+                "firme": frozenset("aquí acá ahí".split())}
+_IS = frozenset("""ser es son soy eres somos era eran fue fueron será serán sería sea sean estar está están estoy estás estamos
+estaba estaban estuvo estuvieron estará esté estén sigue siguen seguía queda quedan quedó quedaron parece parecen parecía
+""".split())
+# "está listo el café", "qué linda la casa", "forma parte mi hermano": the subject comes last.
+_BEFORE_A_DESCRIPTION = _IS | frozenset("""qué muy tan más como todo toda todos todas cualquier dos tres cuatro cinco seis siete
+ocho nueve diez varios varias da dan dio forma forman formaba""".split())
 
 
 def _takes_an_object(word: str, before: list[str], after: list[str]) -> bool:
     if after and after[0] in _VERB_BEFORE.get(word, ()):
         return True
+    if before and before[-1] in _BEFORE_A_DESCRIPTION:
+        return False
+    if after and after[0] in ("esto", "eso"):
+        return word not in _ADVERBS
     return (after[1:2] != [] and after[0] in _BEFORE_ITS_OBJECT and after[1] not in DAYS and word not in _ADVERBS
             and before[-1:] != ["lo"])
 
@@ -157,12 +170,13 @@ def is_not_the_verb(word: str, before: list[str], after: list[str], in_phrase: b
     if "part" in tenses and previous in _HAVE:
         return False  # "ha significado mucho"
     if "subj_pres" in tenses or "subj_impf" in tenses:
-        if previous in _BEFORE_A_SUBJUNCTIVE or (previous == "no" and word not in _OTHER):
+        if previous in _BEFORE_A_SUBJUNCTIVE or (
+                previous == "no" and (word not in _OTHER or word in ("adelante", "enfrente"))):
             return False  # "no pares"
     if word == "fuera" and previous in ("si", "como", "no"):
         return False  # "si fuera", "si no fuera por ti": if I were, if it weren't for you
     if previous in _PRONOUNS:
         return previous == "lo" and word in _OTHER  # "lo justo"
-    if previous in _BEFORE_A_NOUN or _described(word, after):
+    if previous in _BEFORE_A_NOUN or previous in _IS or previous in ("muy", "tan") or _described(word, after):
         return True
     return word in RARELY_VERB and not _takes_an_object(word, before, after)
