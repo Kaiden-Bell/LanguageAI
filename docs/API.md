@@ -1,6 +1,6 @@
 # API
 
-A small HTTP API for scripts and assistants. It can add words, search them, log study sessions and list them. It can't delete or edit anything, take quizzes, read analytics or change settings.
+A small HTTP API for scripts and assistants. It can add words, search them, log study sessions, list them and read your study totals. It can't delete or edit anything, take quizzes or change settings.
 
 ## Get a key
 
@@ -16,7 +16,7 @@ A key works until you revoke it in Settings. Changing your password leaves keys 
 
 ## Where it is
 
-At the address you open the app at, by default `http://127.0.0.1:8000`, so only programs on the same machine can call it. From another device, use the HTTPS address from `tailscale serve` (see the [README](../README.md#speaking-practice-optional)). An assistant that runs in the cloud can't reach it. Don't put the app on the public internet to change that.
+At the address you open the app at, by default `http://127.0.0.1:8000`, so only programs on the same machine can call it. From another device, use the HTTPS address from `tailscale serve` (see the [README](../README.md#speaking-practice-optional)). An assistant that runs in the cloud can't reach it. Don't put the app on the public internet to change that: [DAILY_CHECK.md](DAILY_CHECK.md) shows how to save a ChatGPT conversation from your phone or computer instead.
 
 ## Endpoints
 
@@ -75,6 +75,10 @@ Every call logs a new session. If a request fails without an answer, look at the
 ### List study sessions
 
 `GET /api/v1/study-sessions?limit=20&offset=0`, newest first.
+
+### Read your totals
+
+`GET /api/v1/analytics?period=30d` gives the XP, minutes and sessions of the last 7 days (`7d`), 30 days (`30d`, the default) or `all`, day by day (month by month for `all`), with your total XP, rank and streak.
 
 ## Errors
 
