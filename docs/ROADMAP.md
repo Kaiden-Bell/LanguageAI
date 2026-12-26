@@ -209,7 +209,6 @@ Items link their issue where one exists; see the [issue list](https://github.com
 
 - Speaking beyond reading aloud: see "Speaking module" below.
 - Server-side text-to-speech ([#2](https://github.com/Kaiden-Bell/LanguageAI/issues/2)): planned for 1.1, see below.
-- Editing study sessions ([#3](https://github.com/Kaiden-Bell/LanguageAI/issues/3)).
 - Picking the reading (verb vs noun) of an ambiguous single word from the Words page ([#6](https://github.com/Kaiden-Bell/LanguageAI/issues/6)).
 
 ## Deleting a study session (built, Nov 13, 2026)

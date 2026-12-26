@@ -86,19 +86,31 @@ class MeaningEdit(BaseModel):
     meaning: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 
 
+class TermEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    term_id: int
+    text: _text(200)
+
+
 class StudySessionPatch(BaseModel):
-    """Corrections to a saved session. What was learned, when, and its XP stay as they were."""
+    """Corrections to a saved session. When it was, how long it took, and its XP stay as they were."""
     model_config = ConfigDict(extra="forbid")
 
     # In the order they were written; leaving some off the end removes them.
     sentences: list[_text(300)] | None = Field(default=None, min_length=1, max_length=3)
     context_text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
+    # A term here may also have one new meaning in meanings.
+    terms: list[TermEdit] = Field(default_factory=list, max_length=5)
     meanings: list[MeaningEdit] = Field(default_factory=list, max_length=100)
 
     @model_validator(mode="after")
     def _clean(self):
-        for value in [*(self.sentences or []), self.context_text or "", *(m.meaning for m in self.meanings)]:
+        for value in [*(self.sentences or []), self.context_text or "", *(m.meaning for m in self.meanings),
+                      *(t.text for t in self.terms)]:
             no_control_chars(value)
+        if len({t.term_id for t in self.terms}) != len(self.terms):
+            raise ValueError("each term can be corrected once")
         return self
 
 

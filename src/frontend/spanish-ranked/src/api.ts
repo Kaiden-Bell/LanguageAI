@@ -500,6 +500,7 @@ export const api = {
   editSession: (id: number, patch: {
     sentences: string[]
     context_text: string
+    terms: { term_id: number; text: string }[]
     meanings: { term_id: number; entry_id: number | null; meaning: string }[]
   }) => request<StudySession>('PATCH', `/api/study-sessions/${id}`, patch),
   deleteSession: (id: number) =>
