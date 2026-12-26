@@ -9,8 +9,8 @@ import sqlite3
 import unicodedata
 
 from . import bank
-from .analyze import analyze, normalize, plain
-from .parse import parse_term
+from .analyze import analyze, normalize, plain, tokens
+from .parse import could_be_english, parse_term
 from .verbs import VerbData
 from ..schemas import normalize_token
 
@@ -89,7 +89,10 @@ def set_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, session_id
     elif rows:
         own = rows[0]["user_translation"] or logged
     typed = parse_term(text, verbs)
-    if typed.spanish and typed.meaning:  # "maleta - suitcase"
+    # "maleta - suitcase" brings its meaning. "ojo: cuidado" is all Spanish, and stays whole.
+    if (typed.spanish and typed.meaning and could_be_english(typed.meaning, verbs)
+            and parse_term(old_text, verbs).meaning is None
+            and not set(tokens(typed.meaning)) <= set(tokens(old_text))):
         text = typed.spanish
         meaning = meaning or typed.meaning
     if meaning is not None:
@@ -105,13 +108,13 @@ def set_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, session_id
     conn.execute("UPDATE study_terms SET concept_id = ?, original_text = ?, meaning = ? WHERE id = ?",
                  (concept, text, own, term_id))
     if concept != term["concept_id"]:
-        words_only = (bool(rows) and rows[0]["kind"] == "WORD" and len(old_text.split()) > 1
-                      and not bank.names_a_noun(analyze(old_text, verbs, own)))
+        words_only = bool(rows) and bank.saved_as_words(rows[0], old_text)
         entry_ids = bank.correct_term(conn, verbs, user_id, term["concept_id"], concept, text, term["created_at"], own,
                                       keep_phrase=not words_only)
         if not entry_ids:
             raise ValueError(f"There is no Spanish word to save in “{text}”.")
-        if meaning:  # "" only means this session no longer says. Another may have.
+        # "" only means this session no longer says. Another may have.
+        if meaning or meaning == "" and bank.only_from(conn, user_id, entry_ids[0], term_id):
             set_meaning(conn, verbs, user_id, session_id, term_id, entry_ids[0], meaning)
     elif meaning is not None:
         set_meaning(conn, verbs, user_id, session_id, term_id, rows[0]["id"] if rows else None, meaning)

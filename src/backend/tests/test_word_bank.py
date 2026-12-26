@@ -980,6 +980,94 @@ def test_a_term_saved_as_words_only_stays_that_way(online):
     assert _heads(online) == {"extrañar"}
 
 
+def _patch_terms(client, edits):
+    day = _day(client)
+    ids = {w["text"]: w["term_id"] for w in day["words"]}
+    r = client.patch(f"/api/study-sessions/{day['id']}", json={"terms": [{"term_id": ids[a], "text": b} for a, b in edits]})
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_history_survives_correcting_a_word_and_its_phrase_together(online, raw_db, order):
+    _log(online, terms=["malleta", "hacer la malleta"], meanings={"malleta": "suitcase", "hacer la malleta": "to pack"})
+    _practise(raw_db, "malleta", 4)
+    _practise(raw_db, "hacer la malleta", 2)
+    _patch_terms(online, [("malleta", "maleta"), ("hacer la malleta", "hacer la maleta")][::order])
+    assert _history(raw_db) == {"maleta": (4, 3), "hacer la maleta": (2, 3), "hacer": (0, 0)}
+
+
+def test_a_misspelled_word_joins_the_right_one_already_in_the_bank(online, raw_db):
+    _log(online, terms=["maleta"])
+    _log(online, terms=["hacer la malleta"], meanings={"hacer la malleta": "to pack"})
+    _practise(raw_db, "malleta", 6)
+    _correct(online, "hacer la malleta", "hacer la maleta")
+    assert _history(raw_db)["maleta"] == (6, 3)
+
+
+def test_a_misspelling_never_practised_leaves_the_due_date_alone(online, raw_db):
+    _log(online, terms=["maleta"])
+    with raw_db:
+        raw_db.execute("UPDATE bank_entries SET due_at = '2026-01-01T00:00:00Z'")
+    _log(online, terms=["hacer la malleta"], meanings={"hacer la malleta": "to pack"})
+    _correct(online, "hacer la malleta", "hacer la maleta")
+    row = raw_db.execute("SELECT due_at FROM bank_entries WHERE id = ?", (entry(online, "maleta")["id"],)).fetchone()
+    assert row["due_at"] == "2026-01-01T00:00:00Z"
+
+
+@pytest.mark.parametrize("old,new,practised,kept", [
+    ("hacer la malleta", "maleta", {"hacer la malleta": 5, "malleta": 7}, {"maleta": 12}),
+    ("te estrano", "extraño", {"te estrano": 7, "estrano": 2}, {"extrañar": 9}),
+    ("pocco a pocco", "de poco a poco", {"pocco a pocco": 1, "pocco": 5}, {"de poco a poco": 1, "poco": 5}),
+    ("kiero kieres", "quiero quieres", {"kiero": 3, "kieres": 4}, {"querer": 7}),
+    ("quiero kiero", "quieres quiero", {"querer": 3, "kiero": 4}, {"querer": 7}),
+    ("dias buenas", "buenos días", {"dias": 4, "buenas": 3}, {"días": 4, "buenos": 3}),
+    ("hacer la malleta", "hacer la cama", {"hacer": 1, "malleta": 7}, {"hacer": 1, "cama": 7}),
+])
+def test_each_word_of_a_phrase_passes_its_history_to_the_right_one(online, raw_db, old, new, practised, kept):
+    _log(online, terms=[old], meanings={old: "a meaning"})
+    for headword, hits in practised.items():
+        _practise(raw_db, headword, hits)
+    _correct(online, old, new)
+    assert {k: v[0] for k, v in _history(raw_db).items() if v[0]} == kept
+
+
+@pytest.mark.parametrize("old,meant,new,meaning", [
+    ("la compra", "the purchase", "hacer la compra", "to do the shopping"),
+    ("la casa", "the house", "limpiar la casa", "to clean the house"),
+])
+def test_a_noun_with_its_article_can_become_a_phrase(online, old, meant, new, meaning):
+    _log(online, terms=[old], meanings={old: meant})
+    _correct(online, old, new, meaning=meaning)
+    assert [(w["text"], w["meaning"]) for w in _day(online)["words"]] == [(new, meaning)]
+    assert entry(online, new)["kind"] == "PHRASE" and entry(online, new.split()[0])["translation"] != meaning
+
+
+@pytest.mark.parametrize("old,new,meaning,shown", [
+    ("ojo: cuidaddo", "ojo: cuidado", None, "logged"),
+    ("bueno - puess nada", "bueno - pues nada", None, "logged"),
+    ("ojo: cuidaddo", "ojo: cuidado", "watch out", "watch out"),
+    ("bueno pues nada", "bueno - pues nada", None, "logged"),
+])
+def test_spanish_with_a_colon_or_dash_stays_whole(online, old, new, meaning, shown):
+    _log(online, terms=[old], meanings={old: "logged"})
+    _correct(online, old, new, meaning=meaning)
+    assert [(w["text"], w["meaning"]) for w in _day(online)["words"]] == [(new, shown)]
+
+
+@pytest.mark.parametrize("old,new", [("la maleta", "maleta"), ("maleta", "la maleta")])
+def test_clearing_a_meaning_only_this_entry_gave_clears_it(online, old, new):
+    _log(online, terms=[old], meanings={old: "my case"})
+    _correct(online, old, new, meaning="")
+    assert entry(online, "maleta")["translation"] != "my case" and _day(online)["words"][0]["meaning"] != "my case"
+
+
+def test_clearing_a_meaning_leaves_the_one_given_by_hand(online):
+    online.post("/api/bank", json={"terms": ["maleta - my case"]})
+    _log(online, terms=["malleta"], meanings={"malleta": "x"})
+    _correct(online, "malleta", "maleta", meaning="")
+    assert entry(online, "maleta")["translation"] == "my case"
+
+
 def test_a_corrected_term_must_make_sense(online):
     _log(online, terms=["poder", "viajar"])
     assert "already" in _correct(online, "poder", "Viajar", status=422).json()["detail"]

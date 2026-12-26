@@ -7,6 +7,7 @@ network calls. Dictionary data arrives later through enrich.py.
 import json
 import sqlite3
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 
 from .. import db
 from .analyze import TermAnalysis, WordAnalysis, analyze, cut, normalize, plain, tokens
@@ -360,27 +361,36 @@ def _inherit(conn, target: int, source: int) -> None:
     """The practice history of one entry becomes the other's."""
     conn.execute("UPDATE bank_entries SET (box, due_at, last_tested_at, last_outcome) ="
                  " (SELECT box, due_at, last_tested_at, last_outcome FROM bank_entries WHERE id = ?)"
-                 " WHERE id = ? AND last_tested_at IS NULL", (source, target))
+                 " WHERE id = ? AND last_tested_at IS NULL"
+                 " AND (SELECT last_tested_at FROM bank_entries WHERE id = ?) IS NOT NULL", (source, target, source))
     _merge_stats(conn, target, source)
     conn.execute("UPDATE assessment_items SET bank_entry_id = ? WHERE bank_entry_id = ?", (target, source))
 
 
-def _heirs(conn, lost: list[int], new: list[int], fresh: set[int], old_words: list[str], new_words: list[str],
-           was_term: set[int]) -> dict[int, int]:
-    """Who takes over the history of each entry a correction removes: the logged term's own entry goes to the
-    corrected term's, and a word in a phrase to the word now in its place."""
-    def place(entry_id: int, words: list[str]) -> int | None:
+def _heirs(conn, lost: list[int], linked: dict[int, str], new: list[int], old_words: list[str],
+           new_words: list[str]) -> dict[int, int]:
+    """Who takes over the history of each entry a correction removes. The logged term's own entry goes to the
+    corrected term's. A word in a phrase goes to the word it was a misspelling of, or else to the one that
+    took its place. Several can share an heir: kiero and kieres are both querer."""
+    def spots(entry_id: int, words: list[str]) -> list[int]:
         met = {r["form"] for r in conn.execute("SELECT form FROM bank_forms WHERE bank_entry_id = ?", (entry_id,))}
-        return next((i for i, w in enumerate(words) if w in met), None)
+        return [i for i, w in enumerate(words) if w in met]
 
-    heirs = {i: new[0] for i in lost if i in was_term}
+    now_at = {spot: i for i in new for spot in spots(i, new_words)}
+    gained = {i for i in new[1:] if i not in linked}
+    heirs = {i: new[0] for i in lost if linked[i] == "TERM"}
     words = [i for i in lost if i not in heirs]
-    gained = [i for i in new[1:] if i in fresh]
-    if len(words) == len(gained) == 1:
-        heirs[words[0]] = gained[0]
-    elif len(old_words) == len(new_words):
-        at = {place(i, new_words): i for i in gained}
-        heirs |= {i: at[spot] for i in words if (spot := place(i, old_words)) is not None and spot in at}
+    for i in words:
+        was_at = spots(i, old_words)
+        alike = max(((SequenceMatcher(None, plain(old_words[a]), plain(new_words[b])).ratio(), a == b, b)
+                     for a in was_at for b in now_at), default=(0, False, 0))
+        same_place = [now_at[a] for a in was_at if now_at.get(a) in gained] if len(old_words) == len(new_words) else []
+        if alike[0] >= 0.6:
+            heirs[i] = now_at[alike[2]]
+        elif same_place:
+            heirs[i] = same_place[0]
+        elif len(words) == len(gained) == 1:
+            heirs[i] = next(iter(gained))
     return heirs
 
 
@@ -393,7 +403,6 @@ def correct_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, old_co
         "SELECT bank_entry_id, role FROM bank_entry_concepts b JOIN bank_entries e ON e.id = b.bank_entry_id"
         " WHERE b.concept_id = ? AND e.user_id = ?", (old_concept, user_id))}
     old = set(linked)
-    before = {r[0] for r in conn.execute("SELECT id FROM bank_entries WHERE user_id = ?", (user_id,))}
     new = ingest_term(conn, verbs, user_id, new_concept, text, now, keep_phrase=keep_phrase, meaning=meaning)
     if not new:
         return []
@@ -406,8 +415,7 @@ def correct_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, old_co
     kept = {r[0] for r in conn.execute("SELECT id FROM bank_entries WHERE user_id = ?", (user_id,))}
     conn.execute("ROLLBACK TO trial")
     conn.execute("RELEASE trial")
-    heirs = _heirs(conn, sorted(old - kept), new, set(new) - before, old_words, new_words,
-                   {i for i, role in linked.items() if role == "TERM"})
+    heirs = _heirs(conn, sorted(old - kept), linked, new, old_words, new_words)
     for source, heir in heirs.items():
         row = conn.execute("SELECT e.user_translation, l.lemma FROM bank_entries e LEFT JOIN lexemes l ON l.id = e.lexeme_id"
                            " WHERE e.id = ?", (heir,)).fetchone()
@@ -430,6 +438,24 @@ def correct_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, old_co
         for form in set(old_words) - logged:
             conn.execute("DELETE FROM bank_forms WHERE bank_entry_id = ? AND form = ?", (entry_id, form))
     return new
+
+
+def only_from(conn: sqlite3.Connection, user_id: int, entry_id: int, term_id: int) -> bool:
+    """Whether this one logged term is all that put the entry in the bank as a term of its own."""
+    return conn.execute(
+        "SELECT 1 FROM bank_entry_concepts b JOIN concepts c ON c.id = b.concept_id"
+        " WHERE b.bank_entry_id = ? AND b.role = 'TERM' AND (c.category = ? OR EXISTS"
+        " (SELECT 1 FROM study_terms t JOIN study_sessions s ON s.id = t.study_session_id"
+        "  WHERE t.concept_id = b.concept_id AND s.user_id = ? AND t.id != ?))",
+        (entry_id, MANUAL_CATEGORY, user_id, term_id)).fetchone() is None
+
+
+def saved_as_words(row: sqlite3.Row, text: str) -> bool:
+    """Whether a term of several words was kept as its one content word: "te extraño" as extrañar. "la compra"
+    is simply the noun with its article."""
+    words = tokens(text)
+    return row["kind"] == "WORD" and len(words) > 1 and (
+        row["pos"] == "VERB" or sum(w not in _ARTICLES for w in words) > 1)
 
 
 def forget_terms(conn: sqlite3.Connection, user_id: int, concept_ids: list[int]) -> int:
