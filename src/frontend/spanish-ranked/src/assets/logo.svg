@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 4 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">Language AI</title>
+  <desc id="desc">Two intertwined page-like speech marks.</desc>
+  <path fill="#F1ECDC" d="M15 73C15 49 40 38 59 48C72 32 89 23 103 21C106 20.6 108 22.5 108 25.5V49C108 52 106.3 54 103.4 54.8C84 60 70 69 55 80C46 86.5 38 87.7 32 91C27.5 93.5 25.5 98 28.2 104.6C29 106.6 27.3 108 25.6 106.8C18.9 102.1 15 91.5 15 82Z"/>
+  <path fill="#B1B576" d="M112 47C119 54 121 64 121 76C121 94 112 103 99 111.5C97 112.8 95.1 110.8 96.5 108.8C101.8 101 101.8 94.3 94 92.5C79 89.2 58 94.6 36.3 102C33.8 102.8 32.1 100.3 33.6 98.3C42.6 85.7 56 81.5 67 75C82 65.8 94 60.5 107.2 57C110.3 56.1 112 53.8 112 50.7Z" transform="translate(-4 6)"/>
+</svg>
