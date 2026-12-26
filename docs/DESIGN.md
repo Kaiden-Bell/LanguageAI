@@ -43,7 +43,7 @@ Dark only (`color-scheme: dark`). There is no light theme.
 
 ## The scene
 
-- `Scene.tsx` shows one of five scenes per calendar day: Granada, Barcelona, Salamanca, Cantabria and Sevilla.
+- `Scene.tsx` shows one of five scenes per calendar day: Granada, Toñanes, Salamanca, Cantabria and Sevilla.
 - It fills the window on Today, while logging, during a quiz and before a boss battle, and is 26rem tall on sign-in. Pages to read or set up (Quiz, Notebook, Progress, Settings) have no photo at all, never a strip of one. Over the scene sit a warm radial highlight, a left fade and a bottom fade to `--bg`, plus SVG grain.
 - **Photos:** each scene loads `public/scenes/<id>.webp` if the file exists. Without it, the scene's three-colour tint gradient shows instead.
 - **The hour** (`sky.ts`): the theme decides where, the learner's own clock decides what time it is there. Two gradients are blended into the photo (`--tone` multiplies, `--glow` screens): rose at sunrise, cool in the morning, clear at midday, gold in the evening, violet at dusk, blue at night. They drift between those rather than switch, and follow fixed hours, not the real sunset, which would need the learner's location.
@@ -58,6 +58,10 @@ Dark only (`color-scheme: dark`). There is no light theme.
   - keep the left third calm, because the headline sits over it; put the subject right of centre
   - no people, text or watermarks
 - **Credit:** add a `credit` string to the scene's entry in `SCENES` in `Scene.tsx` once a photo exists. Every shipped photo must be the owner's own or properly licensed.
+- **Photo sources** (cropped and resized from the originals):
+  - Granada: [GrandCelinien](https://commons.wikimedia.org/wiki/File:Granada_-_Alhambra_depuis_Mirador_San_Nicolas_(03).jpg), [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+  - Salamanca: [liakada-web](https://commons.wikimedia.org/wiki/File:Salamanca,_Puente_Romano_-_54011430016.jpg), [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
+  - Sevilla: [Benjamin Smith](https://commons.wikimedia.org/wiki/File:Sevilla_-_Torre_del_Oro_and_river_Guadalquivir_-_2.jpg), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
 ## Components
 
