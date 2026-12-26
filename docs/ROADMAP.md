@@ -1,7 +1,7 @@
 # Roadmap: from study log to study tool
 
-> **Status:** Released as **1.0.0** (Nov 15, 2026); see [CHANGELOG.md](../CHANGELOG.md). Phases 0–5 built (Nov 12, 2026). Since 1.0: speaking practice (reading aloud), simpler self-directed study logging, quiz study periods and personal analytics. Guided study was retired (Dec 2026). Provisional numbers (XP, thresholds, cooldown) are marked in `rules.py`.
-> **Last updated:** December 22, 2026
+> **Status:** Released as **1.1.0** (Dec 26, 2026); see [CHANGELOG.md](../CHANGELOG.md). Next is 1.2, a self-hosted Spanish voice. Provisional numbers (XP, thresholds, cooldown) are marked in `rules.py`.
+> **Last updated:** December 26, 2026
 > **Backlog:** ideas and planned work live in [GitHub issues](https://github.com/Kaiden-Bell/LanguageAI/issues), not in this file.
 > **Replaces:** `LANGUAGE_AI_PRODUCT_ROADMAP.md` and `LEVEL2_RECAP_REVIEW_PLAN.md`. `MVP_DESIGN.md` remains the record of Level 1.
 
@@ -99,7 +99,7 @@ Each entry shows:
   - for a word, of the form you met
 - English words never become entries, and an English-only term adds nothing. The study form warns you when that happens.
 - Each multi-word term in the study form has a "Keep as a phrase" toggle. Turn it off to save only the words.
-- The Words page has two tabs, Words and Phrases.
+- The Notebook's By word view lists words and phrases together.
 - A phrase page reads the phrase word by word: each word's dictionary form and meaning, plus who and when for verbs, with links to the word pages.
 - **Repair of older data:** migration V8 schedules a one-time re-read of every logged term (`bank.reparse_all`). It removes entries made from labels and English words, keeps practice history, and runs once at startup.
 
@@ -203,8 +203,8 @@ Built Nov 13, 2026: an optional, research-ordered path of 48 units, each pairing
 Items link their issue where one exists; see the [issue list](https://github.com/Kaiden-Bell/LanguageAI/issues) for the rest.
 
 - Speaking beyond reading aloud: see "Speaking module" below.
-- Server-side text-to-speech ([#2](https://github.com/Kaiden-Bell/LanguageAI/issues/2)): planned for 1.1, see below.
-- Picking the reading (verb vs noun) of an ambiguous single word from the Words page ([#6](https://github.com/Kaiden-Bell/LanguageAI/issues/6)).
+- Server-side text-to-speech ([#2](https://github.com/Kaiden-Bell/LanguageAI/issues/2)): planned for 1.2, see below.
+- Picking the reading (verb vs noun) of an ambiguous single word from its page ([#6](https://github.com/Kaiden-Bell/LanguageAI/issues/6)).
 
 ## Deleting a study session (built, Nov 13, 2026)
 
@@ -221,11 +221,11 @@ Decision (owner): **a deleted session's XP is taken back.**
 - Quiz, warm-up and boss results, with their XP, because they were earned by answering.
 - Ranks won in a boss battle. A held rank no longer needs its XP threshold, so a delete can't take back a battle.
 
-Deleting and then logging the same session again can't earn its XP twice. The endpoint is `DELETE /api/study-sessions/{id}`; the History page asks for confirmation inline.
+Deleting and then logging the same session again can't earn its XP twice. The endpoint is `DELETE /api/study-sessions/{id}`; the Notebook asks for confirmation inline.
 
 ## Daily-habit features (built, Nov 14, 2026)
 
-**Adding words by hand.** Words → Add words takes one word or phrase per line, written the way a study term is (`quieres`, `te extraño - I miss you`).
+**Adding words by hand.** In the Notebook, By word → Add words takes one word or phrase per line, written the way a study term is (`quieres`, `te extraño - I miss you`).
 - Each line goes through the same parsing and lemmatising as a session term, so `quieres` joins `querer`. An article plus a noun (`la maleta`) becomes the word, not a phrase.
 - Entries link to a `MANUAL` concept that no session owns, so deleting a session never removes them. They start as new words (due now) and pay no XP.
 - Meanings, examples and conjugations come from the existing background lookups.
@@ -249,7 +249,7 @@ Deleting and then logging the same session again can't earn its XP twice. The en
 - A theme is unlocked by the held rank (boss passed or grandfathered).
 - The server refuses a locked theme and falls back to the default if the rank is lost (Reset all data).
 
-## Next: 1.1, a self-hosted Spanish voice
+## Next: 1.2, a self-hosted Spanish voice
 
 For browsers with no Spanish voice. It would serve listening questions.
 
@@ -317,7 +317,7 @@ Logging was simplified, and quizzes can focus on recent study ([#16](https://git
 
 ## Personal analytics (built, Dec 2026)
 
-The Dashboard links to an Analytics page ([#17](https://github.com/Kaiden-Bell/LanguageAI/pull/17)). `GET /api/progress/analytics?period=7d|30d|all` is read-only and needs no migration.
+The line at the bottom of Today opens Progress, first called Analytics ([#17](https://github.com/Kaiden-Bell/LanguageAI/pull/17)). `GET /api/progress/analytics?period=7d|30d|all` is read-only and needs no migration.
 
 - **Totals:** XP earned, minutes logged, session count and average session length.
 - **Trends:** daily bars for 7 or 30 days, monthly bars for all time. Both charts share a selected date and work by pointer, touch and keyboard.

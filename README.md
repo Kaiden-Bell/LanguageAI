@@ -2,7 +2,7 @@
 
 A self-hosted Spanish study tracker. Log what you studied, and every word you log goes into a word bank: its meaning, the exact form you met (who and when), its full conjugation table and real example sentences. Then take short quizzes built from your own words, get feedback and XP, and watch your rank and streak. It runs on your machine: no account, no cloud AI, no telemetry. Word meanings and examples are looked up online (see [Online lookups](#online-lookups)).
 
-**Status:** 1.0. [CHANGELOG.md](CHANGELOG.md) says what is in it, and [ROADMAP.md](docs/ROADMAP.md) says what comes next (1.1: a self-hosted Spanish voice). [MVP_DESIGN.md](docs/MVP_DESIGN.md) records the Level 1 design.
+**Status:** 1.1. [CHANGELOG.md](CHANGELOG.md) says what is in it, and [ROADMAP.md](docs/ROADMAP.md) says what comes next (1.2: a self-hosted Spanish voice). [MVP_DESIGN.md](docs/MVP_DESIGN.md) records the Level 1 design.
 
 ## What you need
 
@@ -49,7 +49,7 @@ Then turn on **Speaking questions** in Settings and use the microphone check the
 
 1. **+ Log**, on every screen but an open question, asks what you picked up. Type a Spanish word or phrase and press Enter, then add what it means (optional), a sentence of your own and where you came across it (also optional). Enter moves to the next line, and saves on the last one. Pasting `pan - bread` fills in both the word and its meaning. The activity and minutes start as Speaking, 20 minutes; change them in the box at the end. You can add up to five terms and three sentences. An unfinished entry is kept on your device until you save it, discard it or sign out.
 2. **Notebook** keeps everything you logged. **By day** shows your sentences as you wrote them, and every word you keep is underlined: select one to open it. Golden words are ones you recalled the last time they came up in a review. **Hide translations** covers the meanings so you can test yourself without a quiz. **By word** lists the same words with their meaning and your newest sentence. One search covers both, with or without accents. A word's page starts with your sentences, then shows what the form you met means, its conjugation table, examples and your history with it, and you can add your own translation.
-3. Point at an entry in the Notebook to **Edit** its sentences, meanings or source, or to **Delete** one logged by mistake (on a touch screen, Delete is inside Edit): its XP is taken back, and words that only it added leave the word bank. Quiz results stay.
+3. Point at an entry in the Notebook to **Edit** its words, sentences, meanings or source, or to **Delete** one logged by mistake (on a touch screen, Delete is inside Edit): its XP is taken back, and words that only it added leave the word bank. Quiz results stay.
 4. **Quiz** draws from the whole word bank by default. Choose the last 7, 14 or 30 days under **Study period** to practise words you logged during that time first. Logging a new form of a familiar verb brings it back into that period. Older words fill any gaps.
 
    A mixed quiz asks five questions by default and can include
@@ -150,6 +150,7 @@ docker compose cp languageai:/tmp/backup.db ./languageai-backup.db
 - **The code** is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you run a modified version for other people over a network, you must offer them its source.
 - **The verb tables** (`verbs.db`) are generated at build time from [verbecc](https://github.com/bretttolbert/verbecc) (LGPL-3.0). verbecc itself is not shipped in the image.
 - **Looked-up meanings and examples** keep their sources' terms: Wiktionary (CC BY-SA 4.0), Tatoeba (CC BY 2.0 FR) and MyMemory. Each word page credits them.
+- **The scene photos** keep their own licences. Each is credited in its caption.
 
 ## API
 
@@ -171,6 +172,6 @@ Grading quality is measured with `eval/grading/run_grading_eval.py`; see [eval/g
 
 - Free-sentence grading by the model is not perfectly repeatable: in testing, about 1 answer in 74 was paid XP it should not have been. Rank is an activity rank, not a proficiency claim.
 - Grading free sentences is slow on CPU-only hosts (see above). It runs in the background, so you can keep using the app meanwhile.
-- One owner account only. A saved study session keeps its words, date, activity and minutes; its sentences, meanings and source can be edited.
-- Listening questions need a Spanish voice in your browser. A self-hosted voice is planned for 1.1.
+- One owner account only. A saved study session keeps its date, activity and minutes; its words, sentences, meanings and source can be edited.
+- Listening questions need a Spanish voice in your browser. A self-hosted voice is planned for 1.2.
 - Speaking is assessed by reading aloud only, so far. Its scoring thresholds are a first guess, to be tuned on real recordings. Spoken free answers are planned (see [ROADMAP.md](docs/ROADMAP.md)).
