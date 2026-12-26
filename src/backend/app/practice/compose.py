@@ -44,8 +44,10 @@ class NeedsSpeech(Exception):
 
 
 def _candidate_passes(entries: list[EntryCtx], now: datetime, n: int, rng: random.Random,
-                      period_days: int | None) -> Iterator[tuple[list[EntryCtx], bool]]:
-    """Relax variety within the selected period before trying older review words."""
+                      period_days: int | None) -> Iterator[tuple[list[EntryCtx], bool, bool]]:
+    """Candidates, whether to keep the question types varied, and whether to allow a phrase next to its own
+    words. Variety is relaxed within the selected period before trying older review words. A phrase and its
+    words come together only when nothing else is left."""
     if period_days is None:
         groups = [entries]
     else:
@@ -58,11 +60,18 @@ def _candidate_passes(entries: list[EntryCtx], now: datetime, n: int, rng: rando
                 other.append(entry)
         groups = [recent, other]
 
+    everything = []
     for group in groups:
         # A narrow focus may rule out many entries. Try the entire period before falling back.
         candidates = pick(group, now, n * 3 if period_days is None else len(group), rng)
-        yield candidates, True
-        yield candidates, False
+        everything += candidates
+        yield candidates, True, False
+        yield candidates, False, False
+    if period_days is None:
+        # Leaving relatives out can use the shortlist up while other words are still waiting.
+        everything = pick(entries, now, len(entries), rng)
+        yield everything, False, False
+    yield everything, False, True
 
 
 def own_sentence(entries: list[EntryCtx], now: datetime, rng: random.Random) -> Item | None:
@@ -96,19 +105,21 @@ def choose_items(entries, *, n: int, focus: str, listening: bool, allow_write: b
     pool = Pool(entries)
     used, by_modality, items, previous = Counter(), Counter(), [], None
     asked: set[int] = set()
+    related: set[int] = set()
     if first:
         items.append(first)
         asked.add(first.entry.id)
+        related |= first.entry.related
         used[first.item_type] += 1
         by_modality[first.modality] += 1
         previous = first.item_type
     # First pass keeps the quiz varied; the second lets entries that only fit an already-used type in,
     # so a small bank isn't turned away. An entry gets at most one question: no padding.
-    for candidates, strict in _candidate_passes(entries, now, n, rng, period_days):
+    for candidates, strict, relatives in _candidate_passes(entries, now, n, rng, period_days):
         for entry in candidates:
             if len(items) >= n:
                 return items
-            if entry.id in asked:
+            if entry.id in asked or (entry.id in related and not relatives):
                 continue
             limit = max_per_type if strict else n
             options = [t for t in allowed
@@ -121,6 +132,7 @@ def choose_items(entries, *, n: int, focus: str, listening: bool, allow_write: b
                 if item:
                     items.append(item)
                     asked.add(entry.id)
+                    related |= entry.related
                     used[t] += 1
                     by_modality[item.modality] += 1
                     previous = t

@@ -112,7 +112,7 @@ def start(conn: sqlite3.Connection, verbs: VerbData, user_id: int, total_xp: int
         for item in built:
             if item.item_type == "WRITE":
                 item.prompt = f"{rng.choice(SCENARIOS)} {item.prompt.replace('Write one Spanish sentence', 'Write one or two Spanish sentences')}"
-        used = {i.entry.id for i in built}
+        used = {i.entry.id for i in built} | {r for i in built for r in i.entry.related}
         remaining = [e for e in remaining if e.id not in used]
         items += built
         stages += [key] * len(built)

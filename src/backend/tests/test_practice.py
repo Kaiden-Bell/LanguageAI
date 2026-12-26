@@ -248,6 +248,41 @@ def test_a_quiz_asks_each_entry_only_once(verbs):
     assert sorted(i.entry.id for i in items) == [1, 2]
 
 
+def related(phrase, *words):
+    for w in words:
+        phrase.related.add(w.id)
+        w.related.add(phrase.id)
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_a_quiz_never_asks_a_phrase_and_a_word_inside_it_while_others_are_left(verbs, seed):
+    entries = bank(verbs)[:4] + [entry(i, w, translation=t) for i, w, t in (
+        (6, "perro", "dog"), (7, "gato", "cat"), (8, "queso", "cheese"), (9, "mesa", "table"))]
+    word, phrase = entries[0], entries[3]
+    related(phrase, word)
+    for period in (None, 7):
+        items = choose_items(entries, n=4, focus="MIXED", listening=False, allow_write=False, now=NOW,
+                             rng=random.Random(seed), period_days=period)
+        assert len(items) == 4 and not {word.id, phrase.id} <= {i.entry.id for i in items}
+
+
+def test_a_small_bank_may_ask_a_phrase_and_its_word_rather_than_fall_short(verbs):
+    entries = bank(verbs)[:4]
+    related(entries[3], entries[0])
+    items = choose_items(entries, n=4, focus="MIXED", listening=False, allow_write=False, now=NOW, rng=random.Random(1))
+    assert {entries[0].id, entries[3].id} <= {i.entry.id for i in items}
+    assert items[-1].entry.id in (entries[0].id, entries[3].id)  # only once nothing else was left
+
+
+def test_a_warm_up_that_opens_on_a_word_keeps_its_phrase_out(verbs):
+    entries = bank(verbs)[:4]
+    related(entries[3], entries[0])
+    first = build("CONJUGATE", entries[0], entries)
+    items = choose_items(entries, n=3, focus="MIXED", listening=False, allow_write=False, now=NOW, rng=random.Random(1),
+                         first=first)
+    assert entries[3].id not in {i.entry.id for i in items[:len(entries) - 1]}
+
+
 def test_migration_v6_rebuilds_xp_events_without_losing_a_row(tmp_path):
     conn = db.connect(tmp_path / "m.db")
     for number, sql in enumerate(db.MIGRATIONS[:5], start=1):
