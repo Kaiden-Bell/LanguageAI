@@ -12,7 +12,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from .english import is_english_word
-from .everyday import is_not_the_verb
+from .everyday import NEVER_VERB, is_not_the_verb
 from .grammar_terms import CLITICS, FUNCTION_WORDS
 from .verbs import FormMatch, VerbData
 
@@ -118,7 +118,43 @@ def _clitic_suffixes(word: str, n: int):
                     yield (first, second)
 
 
-def _analyze_word(word: str, before: list[str], in_phrase: bool, verbs: VerbData, as_verb: bool) -> WordAnalysis:
+# Ser and ir share "fue", "fui", "fuera" and the rest. What follows usually tells them apart.
+_WAS = frozenset("was were be been is are am being wasn weren".split())
+_WENT = frozenset("go goes going gone went left leave".split())
+_REFLEXIVE = frozenset("me te se nos os".split())
+_INTRODUCES = frozenset("el la los las lo un una unos unas mi mis tu tus su sus nuestro nuestra nuestros nuestras este esta "
+                        "estos estas ese esa esos esas muy tan más menos que quien cuando donde como "
+                        "yo tú vos él ella usted nosotros nosotras vosotros vosotras ellos ellas ustedes".split())
+_DAYS = frozenset("lunes martes miércoles jueves viernes sábado sábados domingo domingos semana mes año verano invierno "
+                  "otoño primavera mañana tarde noche fin día".split())
+_HOW_WHERE_WHEN = frozenset("ayer hoy anoche anteayer bien mal lejos cerca allí allá ahí aquí acá solo sola solos solas juntos "
+                            "juntas temprano tarde pronto rápido despacio directo directamente después antes luego entonces "
+                            "también tampoco siempre nunca ya todos todas arriba abajo fuera dentro".split())
+
+
+def _ser_or_ir(before: list[str], after: list[str], meaning: str) -> str:
+    """Ir unless something says otherwise: alone, "fui" is usually "I went"."""
+    english = set(tokens(meaning))
+    if bool(english & _WAS) != bool(english & _WENT):
+        return "ser" if english & _WAS else "ir"
+    if before and before[-1] in _REFLEXIVE:
+        return "ir"  # "se fue"
+    if not after:
+        return "ir"
+    following = after[0]
+    if following == "por":
+        return "ser" if "si" in before[-2:] else "ir"  # "si no fuera por ti": if it weren't for you
+    if following in _INTRODUCES:
+        if following in ("muy", "tan", "más", "menos"):
+            return "ir" if after[1:2] and after[1] in _HOW_WHERE_WHEN else "ser"
+        return "ir" if after[1:2] and after[1] in _DAYS else "ser"  # "fue el lunes" could be either
+    if following in FUNCTION_WORDS or following in _HOW_WHERE_WHEN or following.endswith(("ando", "iendo")):
+        return "ir"
+    return "ser"  # an adjective or a noun: "fue bueno"
+
+
+def _analyze_word(word: str, before: list[str], after: list[str], in_phrase: bool, verbs: VerbData, as_verb: bool,
+                  meaning: str = "") -> WordAnalysis:
     if word in FUNCTION_WORDS and not as_verb:
         return WordAnalysis(word, word, "FUNCTION")
     if is_english_word(word, verbs):
@@ -131,9 +167,14 @@ def _analyze_word(word: str, before: list[str], in_phrase: bool, verbs: VerbData
     if not matches:
         return WordAnalysis(word, word, "FUNCTION" if word in FUNCTION_WORDS else None)
     infinitives = list(dict.fromkeys(m.infinitive for m in matches))
-    if not as_verb and not clitics and is_not_the_verb(
-            word, before, in_phrase, any(m.tense.startswith("subj") for m in matches)):
+    if word in NEVER_VERB:
         return WordAnalysis(word, word, None, alternatives=infinitives)
+    if not as_verb and not clitics and is_not_the_verb(
+            word, before, after, in_phrase, any(m.tense.startswith("subj") for m in matches)):
+        return WordAnalysis(word, word, None, alternatives=infinitives)
+    if not clitics and {"ser", "ir"} <= set(infinitives):
+        likely = _ser_or_ir(before, after, meaning)
+        infinitives.sort(key=lambda verb: verb != likely)
     lemma = infinitives[0]
     return WordAnalysis(
         surface=word, lemma=lemma, pos="VERB",
@@ -173,7 +214,8 @@ def analyze(text: str, verbs: VerbData, meaning: str | None = None) -> TermAnaly
     kind = "PHRASE" if len(words) > 1 else "WORD"
     one_word = kind == "WORD" or (len(words) == 2 and words[0] in _ALSO_PRONOUNS)
     as_verb = one_word and _means_a_verb(meaning or "", with_object=kind == "PHRASE")
-    out = [_analyze_word(word, words[:i], kind == "PHRASE", verbs, as_verb and word not in _ALSO_PRONOUNS)
+    out = [_analyze_word(word, words[:i], words[i + 1:], kind == "PHRASE", verbs, as_verb and word not in _ALSO_PRONOUNS,
+                         meaning or "")
            for i, word in enumerate(words)]
     if meaning and kind == "PHRASE" and one_word and not as_verb:
         _read_as_noun(out[1])

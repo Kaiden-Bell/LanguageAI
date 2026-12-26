@@ -530,15 +530,47 @@ def test_a_shared_form_is_read_as_the_verb_people_mean(verbs, form, lemma):
     ("te cuento", None, "contar"), ("la cuento", None, "contar"), ("los cuentos", None, None),
     ("he estado", None, "estar"), ("como", None, None), ("como", "I eat", "comer"),
     ("es lo justo", None, "ser"),
-    ("si no fuera por ti", None, "ir"), ("quiero que viaje conmigo", None, "querer viajar"), ("fuera de casa", None, None),
+    ("si no fuera por ti", None, "ser"), ("quiero que viaje conmigo", None, "querer viajar"), ("fuera de casa", None, None),
     ("suelo comer", None, "soler comer"), ("no traje dinero", None, "traer"), ("el suelo", None, None), ("suelo", None, None),
     ("la limpio", None, "limpiar"), ("la mano", None, None),
     ("se la compra", None, "comprar"), ("él la ayuda", None, "ayudar"), ("la ayuda", None, None),
     ("para", "to, for", None), ("para", "to stop", "parar"), ("nada", "it's nothing", None), ("nada", "you're welcome", None),
+    ("agua", None, None), ("mis amigos", None, None), ("así", None, None), ("yo así", None, None), ("dos meses", None, None),
+    ("animales", None, None), ("regreso", None, "regresar"),
+    ("vino tinto", None, None), ("vino", None, None), ("él vino tarde", None, "venir"), ("vino tarde", None, "venir"),
+    ("compra nueva", None, None), ("compra nuevo", None, "comprar"), ("trabajo duro", None, "trabajar"),
     ("nada", "he swims", "nadar"), ("la una", "it's one o'clock", None), ("trabajo", "I'm working", "trabajar"),
 ])
 def test_a_word_that_could_be_a_verb_is_read_by_what_is_around_it(verbs, text, meaning, verb):
     assert [w.lemma for w in analyze(text, verbs, meaning).words if w.pos == "VERB"] == (verb or "").split()
+
+
+@pytest.mark.parametrize("text,meaning,verb", [
+    ("fue bueno", None, "ser"), ("fue muy difícil", None, "ser"), ("fue el mejor día", None, "ser"), ("si fuera rico", None, "ser"),
+    ("si yo fuera tú", None, "ser"), ("fuimos amigos", None, "ser"), ("fue así", "it was like that", "ser"),
+    ("fui", None, "ir"), ("fui", "I was", "ser"), ("fui", "I went", "ir"), ("fue", "it was", "ser"),
+    ("fui a casa", None, "ir"), ("fue al cine", None, "ir"), ("se fue", None, "ir"), ("me fui temprano", None, "ir"),
+    ("fue muy lejos", None, "ir"), ("fuimos juntos", None, "ir"), ("fueron en tren", None, "ir"), ("fui ayer", None, "ir"),
+    ("fuera de casa", None, None),
+])
+def test_ser_and_ir_are_told_apart_by_meaning_then_by_what_follows(verbs, text, meaning, verb):
+    assert [w.lemma for w in analyze(text, verbs, meaning).words if w.pos == "VERB"] == ([verb] if verb else [])
+
+
+def test_startup_moves_ser_out_of_ir(settings, monkeypatch):
+    client = make_client(settings, sources(enabled=False))
+    monkeypatch.setattr("app.lexicon.analyze._ser_or_ir", lambda *_: "ir")  # as it was read before
+    add(client, "fue bueno", "fui a casa")
+    client.__exit__(None, None, None)
+    monkeypatch.undo()
+    with closing(db.connect(settings.db_path)) as conn, conn:
+        conn.execute("INSERT OR IGNORE INTO pending_jobs VALUES ('regroup_forms')")
+    make_client(settings, sources(enabled=False)).__exit__(None, None, None)
+    with closing(db.connect(settings.db_path)) as conn:
+        forms = {tuple(r) for r in conn.execute(
+            "SELECT l.lemma, f.form FROM bank_forms f JOIN bank_entries e ON e.id = f.bank_entry_id"
+            " JOIN lexemes l ON l.id = e.lexeme_id")}
+        assert {("ser", "fue"), ("ir", "fui")} <= forms and ("ir", "fue") not in forms
 
 
 def test_startup_moves_everyday_words_out_of_the_verbs(settings, monkeypatch):
