@@ -265,6 +265,12 @@ For browsers with no Spanish voice. It would serve listening questions.
   - It returns 503 when Piper is down, so the app degrades the way it does without the model.
 - **Frontend.** `speech.ts` gains a server source, used when the browser has no Spanish voice or when the learner picks it in Settings. With it, listening questions work in every browser.
 
+## Later: scenario bosses
+
+Higher bosses will test how you handle a situation, from ordering in a café to giving a speech, more than which words you know. The design, the decisions and the build order are in [SCENARIO_BOSSES.md](SCENARIO_BOSSES.md).
+
+Ranks need permanent ids ([#55](https://github.com/Kaiden-Bell/LanguageAI/issues/55)) before any of them is renamed or added, because boss wins are stored by rank name.
+
 ## Speaking module, slice 1: read aloud (built)
 
 The learner reads a real example sentence aloud. The sentence is known, so every sound can be checked against it.
