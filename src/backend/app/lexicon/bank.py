@@ -7,6 +7,7 @@ network calls. Dictionary data arrives later through enrich.py.
 import json
 import sqlite3
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 
 from .. import db
 from .analyze import TermAnalysis, WordAnalysis, analyze, cut, normalize, plain, tokens
@@ -30,6 +31,11 @@ def _concept(conn: sqlite3.Connection, category: str, token: str) -> int:
                  (LANGUAGE, token, category))
     return conn.execute("SELECT id FROM concepts WHERE language_code = ? AND category = ? AND token = ?",
                         (LANGUAGE, category, token)).fetchone()["id"]
+
+
+def term_concept(conn: sqlite3.Connection, token: str) -> int:
+    """The concept a term logged in a study session is filed under."""
+    return _concept(conn, "VOCABULARY", token)
 
 
 def ensure_lexeme(conn: sqlite3.Connection, lemma: str, pos: str | None) -> int:
@@ -347,12 +353,113 @@ def _absorb(conn, target: int, source: int) -> None:
     """The emptied entry goes, and everything about it lives on in the other."""
     conn.execute("INSERT OR IGNORE INTO bank_entry_concepts (bank_entry_id, concept_id, role)"
                  " SELECT ?, concept_id, role FROM bank_entry_concepts WHERE bank_entry_id = ?", (target, source))
+    _inherit(conn, target, source)
+    conn.execute("DELETE FROM bank_entries WHERE id = ?", (source,))
+
+
+def _inherit(conn, target: int, source: int) -> None:
+    """The practice history of one entry becomes the other's."""
     conn.execute("UPDATE bank_entries SET (box, due_at, last_tested_at, last_outcome) ="
                  " (SELECT box, due_at, last_tested_at, last_outcome FROM bank_entries WHERE id = ?)"
-                 " WHERE id = ? AND last_tested_at IS NULL", (source, target))
+                 " WHERE id = ? AND last_tested_at IS NULL"
+                 " AND (SELECT last_tested_at FROM bank_entries WHERE id = ?) IS NOT NULL", (source, target, source))
     _merge_stats(conn, target, source)
     conn.execute("UPDATE assessment_items SET bank_entry_id = ? WHERE bank_entry_id = ?", (target, source))
-    conn.execute("DELETE FROM bank_entries WHERE id = ?", (source,))
+
+
+def _heirs(conn, lost: list[int], linked: dict[int, str], new: list[int], old_words: list[str],
+           new_words: list[str]) -> dict[int, int]:
+    """Who takes over the history of each entry a correction removes. The logged term's own entry goes to the
+    corrected term's. A word in a phrase goes to the new word it was a misspelling of, or else to the one that
+    took its place, or else to a word like it that was there all along. Several can share an heir: kiero and
+    kieres are both querer."""
+    def spots(entry_id: int, words: list[str]) -> list[int]:
+        met = {r["form"] for r in conn.execute("SELECT form FROM bank_forms WHERE bank_entry_id = ?", (entry_id,))}
+        return [i for i, w in enumerate(words) if w in met]
+
+    now_at = {spot: i for i in new for spot in spots(i, new_words)}
+    gained = {i for i in new[1:] if i not in linked}
+    heirs = {i: new[0] for i in lost if linked[i] == "TERM"}
+    words = [i for i in lost if i not in heirs]
+    for i in words:
+        was_at = spots(i, old_words)
+        alike = sorted(((new_words[b] not in old_words, ratio, a == b, b) for a in was_at for b in now_at
+                        if (ratio := SequenceMatcher(None, plain(old_words[a]), plain(new_words[b])).ratio()) >= 0.6),
+                       reverse=True)
+        same_place = [now_at[a] for a in was_at if now_at.get(a) in gained] if len(old_words) == len(new_words) else []
+        if alike and alike[0][0]:
+            heirs[i] = now_at[alike[0][3]]
+        elif same_place:
+            heirs[i] = same_place[0]
+        elif len(words) == len(gained) == 1:
+            heirs[i] = next(iter(gained))
+        elif alike:
+            heirs[i] = now_at[alike[0][3]]
+    return heirs
+
+
+def correct_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, old_concept: int, new_concept: int,
+                 text: str, now: str, meaning: str | None, *, keep_phrase: bool = True) -> list[int]:
+    """A logged term was corrected, and study_terms already says so. File it again, and drop what only the
+    mistake had added, moving its practice history to what replaced it. Runs inside the caller's transaction.
+    Returns the entries the term has now. An empty list means nothing could be filed: the caller must roll back."""
+    linked = {r["bank_entry_id"]: r["role"] for r in conn.execute(
+        "SELECT bank_entry_id, role FROM bank_entry_concepts b JOIN bank_entries e ON e.id = b.bank_entry_id"
+        " WHERE b.concept_id = ? AND e.user_id = ?", (old_concept, user_id))}
+    old = set(linked)
+    new = ingest_term(conn, verbs, user_id, new_concept, text, now, keep_phrase=keep_phrase, meaning=meaning)
+    if not new:
+        return []
+    old_words = tokens(conn.execute("SELECT token FROM concepts WHERE id = ?", (old_concept,)).fetchone()["token"])
+    new_words = tokens(text)
+
+    # Which entries go depends on every other place they were logged, so try it and look.
+    conn.execute("SAVEPOINT trial")
+    forget_terms(conn, user_id, [old_concept])
+    kept = {r[0] for r in conn.execute("SELECT id FROM bank_entries WHERE user_id = ?", (user_id,))}
+    conn.execute("ROLLBACK TO trial")
+    conn.execute("RELEASE trial")
+    heirs = _heirs(conn, sorted(old - kept), linked, new, old_words, new_words)
+    for source, heir in heirs.items():
+        row = conn.execute("SELECT e.user_translation, l.lemma FROM bank_entries e LEFT JOIN lexemes l ON l.id = e.lexeme_id"
+                           " WHERE e.id = ?", (heir,)).fetchone()
+        _inherit(conn, heir, source)
+        # Filing the term gave it its meaning. What a mistaken form meant ("I would like") isn't what querer means.
+        if heir == new[0] or row["lemma"] not in new_words:
+            conn.execute("UPDATE bank_entries SET user_translation = ? WHERE id = ?", (row["user_translation"], heir))
+        conn.execute(
+            "UPDATE concept_evidence SET concept_id = (SELECT concept_id FROM bank_entries WHERE id = ?)"
+            " WHERE concept_id = (SELECT concept_id FROM bank_entries WHERE id = ?) AND assessment_item_id IN"
+            " (SELECT i.id FROM assessment_items i JOIN assessments a ON a.id = i.assessment_id WHERE a.user_id = ?)",
+            (heir, source, user_id))
+    forget_terms(conn, user_id, [old_concept])
+
+    # A word that stays may still list the mistake among the forms met.
+    for entry_id in old & kept:
+        logged = {w for r in conn.execute(
+            "SELECT c.token FROM bank_entry_concepts b JOIN concepts c ON c.id = b.concept_id WHERE b.bank_entry_id = ?",
+            (entry_id,)) for w in tokens(r["token"])}
+        for form in set(old_words) - logged:
+            conn.execute("DELETE FROM bank_forms WHERE bank_entry_id = ? AND form = ?", (entry_id, form))
+    return new
+
+
+def only_from(conn: sqlite3.Connection, user_id: int, entry_id: int, term_id: int) -> bool:
+    """Whether this one logged term is all that put the entry in the bank."""
+    return conn.execute(
+        "SELECT 1 FROM bank_entry_concepts b JOIN concepts c ON c.id = b.concept_id"
+        " WHERE b.bank_entry_id = ? AND (c.category = ? OR EXISTS"
+        " (SELECT 1 FROM study_terms t JOIN study_sessions s ON s.id = t.study_session_id"
+        "  WHERE t.concept_id = b.concept_id AND s.user_id = ? AND t.id != ?))",
+        (entry_id, MANUAL_CATEGORY, user_id, term_id)).fetchone() is None
+
+
+def saved_as_words(row: sqlite3.Row, text: str) -> bool:
+    """Whether a term of several words was kept as its one content word: "te extraño" as extrañar. "la compra"
+    is simply the noun with its article, and so is "el poder", though poder is a verb too."""
+    words = tokens(text)
+    return row["kind"] == "WORD" and len(words) > 1 and (
+        row["pos"] == "VERB" and words[0] in ("la", "los", "las") or sum(w not in _ARTICLES for w in words) > 1)
 
 
 def forget_terms(conn: sqlite3.Connection, user_id: int, concept_ids: list[int]) -> int:
@@ -396,7 +503,7 @@ def redirect_lexeme(conn: sqlite3.Connection, from_id: int, to_lemma: str, pos: 
             conn.execute(
                 f"UPDATE OR IGNORE {table} SET bank_entry_id = ? WHERE bank_entry_id = ?", (target, entry["id"])
             )
-        _merge_stats(conn, target, entry["id"])
+        _inherit(conn, target, entry["id"])
         conn.execute("DELETE FROM bank_entries WHERE id = ?", (entry["id"],))
     conn.execute("UPDATE lexemes SET redirect_lexeme_id = ?, enrich_status = 'ok' WHERE id = ?", (to_id, from_id))
     return to_id

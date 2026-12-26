@@ -60,15 +60,25 @@ def edit_study_session(session_id: int, body: StudySessionPatch, request: Reques
             for sentence_id in ids[len(body.sentences):]:
                 conn.execute("DELETE FROM study_sentences WHERE id = ?", (sentence_id,))
         try:
+            meanings = {m.term_id: m.meaning for m in body.meanings}
+            for t in body.terms:
+                notebook.set_term(conn, request.app.state.verbs, user.id, session_id, t.term_id, t.text,
+                                  meanings.get(t.term_id))
             for m in body.meanings:
+                if any(t.term_id == m.term_id for t in body.terms):
+                    continue  # went to the corrected word above, not to the mistake
                 notebook.set_meaning(conn, request.app.state.verbs, user.id, session_id, m.term_id, m.entry_id, m.meaning)
         except LookupError:
             raise HTTPException(404, "That word is not in this session.")
+        except ValueError as e:
+            raise HTTPException(422, str(e))
         # An unstarted warm-up may quote what was just corrected. Today builds a new one.
         conn.execute(
             "DELETE FROM assessments WHERE user_id = ? AND kind = 'WARMUP' AND status = 'GENERATED' AND NOT EXISTS"
             " (SELECT 1 FROM assessment_items i WHERE i.assessment_id = assessments.id AND i.response_text IS NOT NULL)",
             (user.id,))
+    if body.terms:
+        request.app.state.enricher.kick()
     row = conn.execute(f"SELECT {study.COLUMNS} FROM study_sessions WHERE id = ?", (session_id,)).fetchone()
     return study.hydrate(conn, [row])[0]
 
