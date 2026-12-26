@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, ApiError, type ApiKey, type Theme, type UserSettings } from './api'
 import { onDay } from './dates'
+import { useDemo } from './demo'
 import { useRecorder } from './recorder'
 import { DEFAULT_RATE, useSpanishVoice } from './speech'
 import './Settings.css'
@@ -360,6 +361,7 @@ function Appearance({ current, onPick, saved }: { current: string; onPick: (id: 
 
 export default function Settings({ username, onSignOut, onMotion, onTheme, onReset }: Props) {
   const voice = useSpanishVoice()
+  const demo = useDemo()
   const [prefs, setPrefs] = useState<UserSettings | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
@@ -421,7 +423,7 @@ export default function Settings({ username, onSignOut, onMotion, onTheme, onRes
                   <span className="hint">Turn off if you practise where you can’t play sound. Boss battles then skip their listening stage.</span>
                 </span>
               </label>
-              <label className="toggle">
+              {!demo && <label className="toggle">
                 <input type="checkbox" checked={prefs.speaking} onChange={(e) => update({ speaking: e.target.checked }, 'speaking')} />
                 <span>
                   Speaking questions <Saved show={saved === 'speaking'} />
@@ -430,8 +432,8 @@ export default function Settings({ username, onSignOut, onMotion, onTheme, onRes
                     analysed on your server and thrown away; only the scores are kept.
                   </span>
                 </span>
-              </label>
-              {prefs.speaking && <MicTest />}
+              </label>}
+              {!demo && prefs.speaking && <MicTest />}
             </>
           )}
 
@@ -478,17 +480,17 @@ export default function Settings({ username, onSignOut, onMotion, onTheme, onRes
           )}
         </Section>
 
-        <Section id="st-account" title="Account">
+        {!demo && <Section id="st-account" title="Account">
           <div className="settings-row">
             <p>Signed in as <strong>{username}</strong></p>
             <button className="btn" onClick={onSignOut}>Sign out</button>
           </div>
           <SignOutOthers />
           <PasswordForm />
-        </Section>
+        </Section>}
 
-        <ApiKeys />
-        <ResetAll onReset={onReset} />
+        {!demo && <ApiKeys />}
+        {!demo && <ResetAll onReset={onReset} />}
       </div>
     </>
   )

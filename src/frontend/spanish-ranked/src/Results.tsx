@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import AnswerReview from './AnswerReview'
 import type { Assessment, AssessmentItem } from './api'
 import { canRetry, forRetry, gradeRetry } from './answers'
+import { useDemo } from './demo'
 import Embers from './Embers'
 import { OUTCOME_LABEL } from './labels'
 import { smoothly } from './motion'
@@ -60,6 +61,7 @@ type Props = {
 }
 
 export default function Results({ quiz, fresh, title, xpNote, lead, canListen, speak, onDone, onAgain, onOpenWord, onThemes }: Props) {
+  const demo = useDemo()
   const [view, setView] = useState<'overview' | 'retry' | number>('overview')
   const [relit, setRelit] = useState<number[]>([])
   // The entrance plays once: coming back from an answer, everything is already in place.
@@ -156,7 +158,7 @@ export default function Results({ quiz, fresh, title, xpNote, lead, canListen, s
           </div>
 
           {quiz.progress && <SkillChanges progress={quiz.progress} items={quiz.items} onOpen={reviewItem} />}
-          {quiz.grammar_hints_unavailable && (
+          {quiz.grammar_hints_unavailable && !demo && (
             <p className="r-note">The grammar checker was unavailable, so your sentences were graded without its hints.</p>
           )}
 

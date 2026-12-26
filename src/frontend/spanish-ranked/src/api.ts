@@ -434,6 +434,9 @@ export const api = {
   me: (signal?: AbortSignal) => request<User>('GET', '/api/auth/me', undefined, signal),
   login: (username: string, password: string) =>
     request<User>('POST', '/api/auth/login', { username, password }),
+  /** Works signed out. Says whether this server is the public demo. */
+  health: (signal?: AbortSignal) => request<{ demo: boolean }>('GET', '/api/health', undefined, signal),
+  startDemo: () => request<void>('POST', '/api/demo/start'),
   logout: () => request<void>('POST', '/api/auth/logout'),
   changePassword: (current_password: string, new_password: string) =>
     request<User>('POST', '/api/auth/change-password', { current_password, new_password }),

@@ -5,7 +5,8 @@
 * The visitor's cookie is an ordinary sign-in cookie. Its hash names the file.
 * Visits live in memory and on disk for a few hours, and end when the server restarts. Run one process.
 * Only the routes in ROUTES exist. A new route stays out of the demo until it is listed here.
-* The template is its own file, so turning the demo on over a real install never shows its data.
+* The template is its own file of made-up study (demo_sample.py), rebuilt every day so that its dates stay
+  recent. Turning the demo on over a real install never shows its data.
 """
 
 import asyncio
@@ -13,6 +14,7 @@ import contextlib
 import hashlib
 import ipaddress
 import logging
+import os
 import secrets
 import shutil
 import sqlite3
@@ -28,11 +30,12 @@ import anyio.to_thread
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
-from . import db
+from . import db, demo_sample
 from .clients.claude import BudgetSpent, ClaudeClient
 from .clients.model import LanguageModel, ModelUnavailable
 from .config import Settings
 from .deps import SESSION_COOKIE
+from .lexicon.verbs import VerbData
 from .security import hash_token, new_token
 
 log = logging.getLogger(__name__)
@@ -197,7 +200,8 @@ class RateLimit:
 class Visits:
     def __init__(self, settings: Settings, *, now: Callable[[], datetime] = _utcnow):
         self._template, self._dir, self._now = settings.db_path, settings.data_dir / "visits", now
-        self._header = settings.demo_address_header
+        self._header, self._tz = settings.demo_address_header, settings.tz
+        self._built_on = None
         self._ends: dict[str, datetime] = {}  # hash of the cookie -> when the visit ends
         self._lock = threading.Lock()
         self._salt = secrets.token_bytes(16)
@@ -207,6 +211,18 @@ class Visits:
     def clear(self) -> None:
         shutil.rmtree(self._dir, ignore_errors=True)
         self._dir.mkdir(parents=True)
+
+    def build_template(self, verbs: VerbData) -> None:
+        """Make the sample data, unless today's is already there."""
+        now = self._now()
+        today = now.astimezone(self._tz).date()
+        if self._built_on == today:
+            return
+        fresh = self._template.with_suffix(".new")
+        fresh.unlink(missing_ok=True)
+        demo_sample.build(fresh, verbs, now, self._tz)
+        os.replace(fresh, self._template)  # a visit being copied right now keeps reading the old one
+        self._built_on = today
 
     def address_key(self, request: Request) -> str:
         """The visitor's network address, hashed with a key that is lost at every restart."""
@@ -365,8 +381,8 @@ def install(app: FastAPI, settings: Settings) -> None:
 
 
 @contextlib.asynccontextmanager
-async def running(visits: Visits):
-    """Deletes visits as they end, for as long as the app runs."""
+async def running(visits: Visits, verbs: VerbData):
+    """Deletes visits as they end and keeps the template recent, for as long as the app runs."""
     # The access log would record addresses, and searches as part of the URL.
     logging.getLogger("uvicorn.access").disabled = True
     visits.clear()
@@ -377,8 +393,9 @@ async def running(visits: Visits):
             await asyncio.sleep(SWEEP_SECONDS)
             try:
                 await asyncio.to_thread(visits.sweep)
+                await asyncio.to_thread(visits.build_template, verbs)
             except Exception:
-                log.exception("deleting ended demo visits failed")
+                log.exception("looking after the demo visits failed")
 
     task = asyncio.create_task(sweep_forever())
     try:

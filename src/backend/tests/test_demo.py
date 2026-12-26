@@ -9,11 +9,12 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from app import demo
+from app import db, demo
 from app.assessment.feedback import reply_schema
 from app.clients.claude import BudgetSpent, ClaudeClient, cost
 from app.clients.model import ModelUnavailable
 from app.main import create_app
+from app.owner import bootstrap_owner
 
 ENTRY = {"mode": "SELF_STUDY", "activity_type": "WRITING", "duration_minutes": 20,
          "terms": ["hablar - to speak", "casa - house"], "sentences": ["Yo hablo en mi casa."]}
@@ -38,6 +39,21 @@ class Clock:
 
     def __call__(self):
         return self.time
+
+
+@pytest.fixture(autouse=True)
+def empty_template(monkeypatch):
+    """These tests start from nothing. The sample learner has its own (test_demo_sample.py)."""
+    built = []
+
+    def build(path, verbs, now, tz):
+        with demo.closing(db.connect(path)) as conn:
+            db.migrate(conn)
+            bootstrap_owner(conn)
+        built.append(now)
+
+    monkeypatch.setattr(demo.demo_sample, "build", build)
+    return built
 
 
 @pytest.fixture
@@ -144,6 +160,18 @@ def test_a_real_database_is_never_used(settings, demo_settings):
         visit(app).post("/api/study-sessions", json=ENTRY)
     assert demo_settings.db_path != settings.db_path
     assert settings.db_path.read_bytes() == real
+
+
+def test_the_sample_is_rebuilt_once_a_day(app, empty_template):
+    visits, verbs = app.state.visits, app.state.verbs
+    empty_template.clear()
+    visits._now.time = datetime(2030, 5, 1, 10, tzinfo=timezone.utc)
+    for _ in range(2):
+        visits.build_template(verbs)
+    visits._now.time += timedelta(days=1)
+    visits.build_template(verbs)
+    assert [t.day for t in empty_template] == [1, 2]
+    visit(app)
 
 
 def test_words_never_wait_for_a_lookup(app):
@@ -295,6 +323,17 @@ def test_ai_calls_are_limited_per_visit(app):
     b.post("/api/study-sessions", json=entry)
     assert b.get("/api/system/status").json()["model"] == "ok"
     assert sentence_quiz(b).json()["status"] == "GRADED"
+
+
+def test_a_mixed_quiz_ends_on_a_sentence_only_in_the_demo(app, client):
+    b = visit(app)
+    b.post("/api/study-sessions", json={**ENTRY, "terms": ["hablar - to speak", "casa - house", "comer - to eat"]})
+    b.patch("/api/settings", json={"quiz_items": 3})
+    for _ in range(8):
+        types = [i["item_type"] for i in b.post("/api/assessments", json={"focus": "MIXED"}).json()["items"]]
+        assert len(types) == 3 and types.count("WRITE") == 1 and types[-1] == "WRITE"
+    assert b.get("/api/health").json()["demo"] is True
+    assert client.get("/api/health").json()["demo"] is False
 
 
 def test_the_limit_holds_when_a_quiz_was_made_before_it_was_reached(app, monkeypatch):
