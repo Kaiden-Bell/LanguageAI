@@ -274,8 +274,6 @@ def test_skipped_questions_record_nothing(api, raw_db):
     assert all(i["skipped"] and i["outcome"] is None for i in body["items"])
     assert raw_db.execute("SELECT COUNT(*) FROM concept_evidence").fetchone()[0] == 0
     assert raw_db.execute("SELECT SUM(hits + partials + misses) FROM bank_entries").fetchone()[0] == 0
-    recap = api.get("/api/recap").json()
-    assert recap["last_quiz"]["correct"] == 0
     r = api.post(f"/api/assessments/{quiz['id']}/items/{quiz['items'][0]['id']}/skip")
     assert r.status_code == 409
 

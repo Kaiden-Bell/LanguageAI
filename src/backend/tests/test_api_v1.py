@@ -38,11 +38,22 @@ def test_only_a_valid_key_opens_the_api(authed, api):
 
 
 @pytest.mark.parametrize("method,path", [
-    ("GET", "/api/bank"), ("GET", "/api/study-sessions"), ("GET", "/api/settings"), ("GET", "/api/settings/api-keys"),
+    ("GET", "/api/bank"), ("POST", "/api/study-sessions"), ("GET", "/api/settings"), ("GET", "/api/settings/api-keys"),
     ("POST", "/api/settings/api-keys"), ("POST", "/api/settings/reset"), ("GET", "/api/auth/me"),
 ])
 def test_a_key_opens_nothing_else(api, method, path):
     assert api.request(method, path).status_code == 401
+
+
+def test_sessions_are_listed_newest_first_and_in_pages(api):
+    assert api.get("/api/v1/study-sessions").json() == {"total": 0, "items": []}
+    for n in range(5):
+        api.post("/api/v1/study-sessions", json={**SESSION, "context_text": f"entry {n}"})
+    first, second = (api.get("/api/v1/study-sessions", params={"limit": 2, "offset": o}).json() for o in (0, 2))
+    assert first["total"] == second["total"] == 5
+    assert [i["context_text"] for i in first["items"] + second["items"]] == [f"entry {n}" for n in (4, 3, 2, 1)]
+    for limit in (0, 101):
+        assert api.get("/api/v1/study-sessions", params={"limit": limit}).status_code == 422
 
 
 def test_the_key_is_shown_once_and_stored_as_a_hash(authed, key, raw_db):

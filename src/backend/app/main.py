@@ -22,10 +22,10 @@ from .routes.auth import router as auth_router
 from .routes.bank import router as bank_router
 from .routes.boss import router as boss_router
 from .routes.progress import router as progress_router
-from .routes.recap import router as recap_router
 from .routes.sessions import router as sessions_router
 from .routes.settings import router as settings_router
 from .routes.system import router as system_router
+from .routes.today import router as today_router
 from .routes.v1 import router as v1_router
 
 
@@ -92,7 +92,7 @@ def create_app(
     app.include_router(assessments_router)
     app.include_router(system_router)
     app.include_router(bank_router)
-    app.include_router(recap_router)
+    app.include_router(today_router)
     app.include_router(boss_router)
     app.include_router(settings_router)
     app.include_router(api_keys_router)

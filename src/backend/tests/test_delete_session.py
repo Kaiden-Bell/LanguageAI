@@ -22,14 +22,14 @@ def test_delete_removes_the_session_its_xp_and_the_words_only_it_added(api, raw_
     assert body["xp_removed"] == gone["award"]["awarded_xp"] > 0
     assert api.get("/api/progress").json()["total_xp"] == before - body["xp_removed"]
     assert api.get(f"/api/study-sessions/{gone['id']}").status_code == 404
-    assert api.get("/api/study-sessions").json()["total"] == 1
+    assert api.get("/api/notebook").json()["total"] == 1
     for table in ("study_terms", "study_sentences"):
         assert raw_db.execute(f"SELECT COUNT(*) FROM {table} WHERE study_session_id = ?", (gone["id"],)).fetchone()[0] == 0
     words = heads(api)
     assert {"poder", "viajar", "comer"} <= words  # poder was also logged in the session that stays
     assert not words & {"dormir", "extrañar", "mucho", "te extrañan mucho"}
     assert body["entries_removed"] == 4
-    assert keep["id"] in [s["id"] for s in api.get("/api/study-sessions").json()["items"]]
+    assert keep["id"] in [s["id"] for s in api.get("/api/notebook").json()["items"]]
 
 
 def test_quiz_history_stays_after_a_delete(api, raw_db):
@@ -64,7 +64,7 @@ def test_a_rank_won_in_a_boss_battle_is_kept(api, raw_db, model):
     assert api.get("/api/progress").json()["rank"]["name"] == rules.RANKS[1][1]
     raw_db.execute("DELETE FROM xp_events WHERE source_id = 9999")  # as if the XP that unlocked it was deleted
     raw_db.commit()
-    for s in api.get("/api/study-sessions").json()["items"]:
+    for s in api.get("/api/notebook").json()["items"]:
         api.delete(f"/api/study-sessions/{s['id']}")
     p = api.get("/api/progress").json()
     assert p["rank"]["name"] == rules.RANKS[1][1] and p["total_xp"] < rules.RANKS[1][0]
@@ -76,12 +76,12 @@ def test_only_your_own_sessions_can_be_deleted(api):
     token = api.headers.pop("X-CSRF-Token")
     assert api.delete(f"/api/study-sessions/{s['id']}").status_code == 403  # CSRF protected
     api.headers["X-CSRF-Token"] = token
-    assert api.get("/api/study-sessions").json()["total"] == 1
+    assert api.get("/api/notebook").json()["total"] == 1
 
 
-def test_a_deleted_session_leaves_the_recap(api):
+def test_a_deleted_session_leaves_the_notebook(api):
     log_study(api, context_text="Real study")
     oops = log_study(api, context_text="Logged by mistake")
     api.delete(f"/api/study-sessions/{oops['id']}")
-    assert [s["context_text"] for s in api.get("/api/recap").json()["sessions"]] == ["Real study"]
+    assert [s["context_text"] for s in api.get("/api/notebook").json()["items"]] == ["Real study"]
 

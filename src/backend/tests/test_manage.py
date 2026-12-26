@@ -29,7 +29,7 @@ def test_reset_then_full_login_flow_works(client, raw_db):
     assert sign_in(client, password).json()["must_change_password"] is True
     r = client.post("/api/auth/change-password", json={"current_password": password, "new_password": NEW_PASSWORD})
     assert r.status_code == 200
-    assert client.get("/api/study-sessions").status_code == 200
+    assert client.get("/api/notebook").status_code == 200
 
 
 def test_reset_without_an_owner_changes_nothing(tmp_path):

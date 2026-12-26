@@ -39,7 +39,7 @@ def test_past_guided_sessions_still_show_but_new_ones_are_refused(authed, raw_db
     session = authed.post("/api/study-sessions", json=payload()).json()
     with raw_db:
         raw_db.execute("UPDATE study_sessions SET mode = 'GUIDED_STUDY', unit_id = 'u20' WHERE id = ?", (session["id"],))
-    assert authed.get("/api/study-sessions").json()["items"][0]["mode"] == "GUIDED_STUDY"
+    assert authed.get("/api/notebook").json()["total"] == 1
     assert authed.get(f"/api/study-sessions/{session['id']}").json()["mode"] == "GUIDED_STUDY"
 
 
@@ -48,7 +48,7 @@ def test_one_phrase_and_one_sentence_save_a_conversation(authed):
                    terms=["te extrañan - they miss you"], sentences=["Mis padres te extrañan."])
     r = authed.post("/api/study-sessions", json=data)
     assert r.status_code == 201 and r.json()["award"]["awarded_xp"] > 0
-    session = authed.get("/api/study-sessions").json()["items"][0]
+    session = authed.get(f"/api/study-sessions/{r.json()['id']}").json()
     assert all(session[key] == value for key, value in data.items())
     bank = {item["headword"]: item for item in authed.get("/api/bank").json()["items"]}
     assert bank["extrañar"]["forms_seen"] == ["extrañan"]
@@ -121,30 +121,6 @@ def test_a_failure_midway_saves_nothing(settings, authed, raw_db, monkeypatch):
     assert raw_db.execute("SELECT COUNT(*) FROM xp_events").fetchone()[0] == 0
 
 
-def test_history_is_newest_first_with_stored_inputs(authed):
-    for n in (1, 2, 3):
-        authed.post("/api/study-sessions", json=payload(context_text=f"entry {n}"))
-    page = authed.get("/api/study-sessions").json()
-    assert page["total"] == 3
-    assert [i["context_text"] for i in page["items"]] == ["entry 3", "entry 2", "entry 1"]
-    assert page["items"][0]["terms"] == VALID["terms"]
-
-
-def test_history_pagination(authed):
-    for n in range(5):
-        authed.post("/api/study-sessions", json=payload(context_text=f"entry {n}"))
-    first = authed.get("/api/study-sessions", params={"limit": 2}).json()
-    second = authed.get("/api/study-sessions", params={"limit": 2, "offset": 2}).json()
-    assert first["total"] == second["total"] == 5
-    assert [i["context_text"] for i in first["items"] + second["items"]] == [f"entry {n}" for n in (4, 3, 2, 1)]
-    assert authed.get("/api/study-sessions", params={"limit": 0}).status_code == 422
-    assert authed.get("/api/study-sessions", params={"limit": 101}).status_code == 422
-
-
-def test_empty_history(authed):
-    assert authed.get("/api/study-sessions").json() == {"total": 0, "items": []}
-
-
 def test_unknown_session_is_404_and_other_users_sessions_are_hidden(authed, raw_db):
     assert authed.get("/api/study-sessions/999").status_code == 404
     with raw_db:
@@ -154,7 +130,7 @@ def test_unknown_session_is_404_and_other_users_sessions_are_hidden(authed, raw_
             " VALUES (?, 'es', 'SELF_STUDY', 'reading', 5, 'private')", (other,)
         ).lastrowid
     assert authed.get(f"/api/study-sessions/{sid}").status_code == 404
-    assert authed.get("/api/study-sessions").json()["total"] == 0
+    assert authed.get("/api/notebook").json()["total"] == 0
 
 
 def test_creating_requires_csrf_token(authed):

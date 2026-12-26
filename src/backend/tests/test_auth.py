@@ -13,7 +13,7 @@ PROTECTED = [
     ("get", "/api/auth/me"),
     ("post", "/api/auth/logout"),
     ("post", "/api/auth/change-password"),
-    ("get", "/api/study-sessions"),
+    ("get", "/api/notebook"),
     ("post", "/api/study-sessions"),
     ("get", "/api/study-sessions/1"),
 ]
@@ -85,13 +85,13 @@ def test_cookie_is_secure_when_configured(settings):
 def test_first_login_requires_a_password_change_before_anything_else(client):
     assert sign_in(client, BOOTSTRAP_PASSWORD).json()["must_change_password"] is True
     assert client.get("/api/auth/me").status_code == 200
-    assert client.get("/api/study-sessions").status_code == 403
+    assert client.get("/api/notebook").status_code == 403
     r = client.post(
         "/api/auth/change-password",
         json={"current_password": BOOTSTRAP_PASSWORD, "new_password": NEW_PASSWORD},
     )
     assert r.status_code == 200 and r.json()["must_change_password"] is False
-    assert client.get("/api/study-sessions").status_code == 200
+    assert client.get("/api/notebook").status_code == 200
 
 
 def test_change_password_rules(client):
@@ -103,7 +103,7 @@ def test_change_password_rules(client):
     assert change("wrong-current", NEW_PASSWORD).status_code == 400
     assert change(BOOTSTRAP_PASSWORD, BOOTSTRAP_PASSWORD).status_code == 400  # unchanged
     assert change(BOOTSTRAP_PASSWORD, "short").status_code == 422
-    assert client.get("/api/study-sessions").status_code == 403  # still locked: nothing succeeded
+    assert client.get("/api/notebook").status_code == 403  # still locked: nothing succeeded
 
 
 def test_old_password_stops_working_after_change(authed):
