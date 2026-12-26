@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { read, write } from './device'
 
 /** The browser's own text-to-speech, used for listening questions. Nothing is sent anywhere by the app;
  * some browsers use an online voice, which is their choice. Without a Spanish voice, the quiz simply
@@ -11,23 +12,6 @@ const VOICE_KEY = 'languageai.voice'
 const RATE_KEY = 'languageai.rate'
 const FOUND_KEY = 'languageai.voiceFound'
 export const DEFAULT_RATE = 0.9
-
-function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-
-function write(key: string, value: string | null) {
-  try {
-    if (value === null) localStorage.removeItem(key)
-    else localStorage.setItem(key, value)
-  } catch {
-    /* private mode: the choice lasts for this visit */
-  }
-}
 
 export function spanishVoices(): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return []

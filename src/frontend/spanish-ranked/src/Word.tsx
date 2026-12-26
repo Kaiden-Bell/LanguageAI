@@ -26,12 +26,18 @@ function inMainView(table: Conjugation, form: string) {
   return table.rows.some((r) => r.core && Object.entries(r.cells).some(([p, fs]) => MAIN_PERSONS(p) && fs.includes(form)))
 }
 
+const Irregular = () => <><span className="irr" aria-hidden="true">*</span><span className="sr"> (irregular)</span></>
+
 function ConjugationTable({ table, highlight, flashing }: { table: Conjugation; highlight: string | null; flashing: boolean }) {
   // A searched form that only appears in a rarer tense or person opens the full table.
   const [all, setAll] = useState(() => !!highlight && !inMainView(table, highlight))
   const seen = new Set(table.seen)
+  const nonFinite = (forms: string[]) => forms.map((f, i) => (
+    <span key={f}>{i > 0 && ', '}<span lang="es">{f}</span>{table.irregular.includes(f) && <Irregular />}</span>
+  ))
   const rows = all ? table.rows : table.rows.filter((r) => r.core)
   const persons = all ? table.persons : table.persons.filter((p) => MAIN_PERSONS(p.key))
+  const hasIrregular = table.irregular.length > 0 || rows.some((r) => persons.some((p) => r.irregular[p.key]))
   return (
     <>
       <div className="conj-scroll" tabIndex={0} aria-label={`Conjugation of ${table.infinitive}`}>
@@ -53,9 +59,10 @@ function ConjugationTable({ table, highlight, flashing }: { table: Conjugation; 
                   <td key={p.key}>
                     {(r.cells[p.key] ?? []).map((f) => {
                       const hl = f === highlight ? { 'data-hl': '', className: flashing ? 'flash' : undefined } : {}
+                      const odd = r.irregular[p.key]?.includes(f) && <Irregular />
                       return seen.has(f)
-                        ? <mark key={f} title="You have met this form" {...hl}>{f}</mark>
-                        : <span key={f} {...hl}>{f}</span>
+                        ? <mark key={f} title="You have met this form" {...hl}>{f}{odd}</mark>
+                        : <span key={f} {...hl}>{f}{odd}</span>
                     })}
                   </td>
                 ))}
@@ -66,7 +73,8 @@ function ConjugationTable({ table, highlight, flashing }: { table: Conjugation; 
       </div>
       <button className="linkish small" onClick={() => setAll(!all)}>{all ? 'Main tenses only' : 'All tenses and persons'}</button>
       <p className="foot">
-        Gerund <span lang="es">{table.gerund.join(', ')}</span> · past participle <span lang="es">{table.participle.join(', ')}</span>.
+        Gerund {nonFinite(table.gerund)} · past participle {nonFinite(table.participle)}.
+        {hasIrregular && ' * Irregular: not what the usual pattern gives.'}
         {seen.size > 0 && ' Highlighted forms are ones you have logged.'}
       </p>
     </>
@@ -287,6 +295,7 @@ export function WordDetail({ id, highlight, onBack, onOpen }: {
               <Row key={f.form} es={f.form} meaning={f.meaning} mark={f.form === highlight ? { flashing } : undefined}
                 note={<>
                   {reading(f.analyses)}
+                  {f.irregular && ' · irregular'}
                   {f.clitics.length > 0 && <> · with <span lang="es">{f.clitics.join(' + ')}</span></>}
                   {f.also.length > 0 && <> · also a form of <span lang="es">{f.also.join(', ')}</span></>}
                 </>} />

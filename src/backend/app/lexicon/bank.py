@@ -12,6 +12,7 @@ from difflib import SequenceMatcher
 from .. import db
 from .analyze import TermAnalysis, WordAnalysis, analyze, cut, normalize, plain, tokens
 from .parse import ParsedTerm, parse_term
+from .regular import is_irregular
 from .grammar_terms import CORE_TENSES, FUNCTION_GLOSS, PERSONS, TENSES, describe_form, FUNCTION_WORDS
 from .sources import ATTRIBUTION
 from .verbs import VerbData
@@ -672,13 +673,31 @@ def conjugation_table(verbs: VerbData, infinitive: str, seen: set[str]) -> dict 
             "tense": key, "label": TENSES[key]["label"], "mood": TENSES[key]["mood"], "when": TENSES[key]["when"],
             "core": key in CORE_TENSES,
             "cells": {p: cells.get(p, []) for p in PERSONS},
+            "irregular": {p: odd for p in PERSONS
+                          if (odd := [f for f in cells.get(p, []) if is_irregular(infinitive, key, p, f)])},
         })
     return {
         "infinitive": infinitive,
         "persons": [{"key": k, "label": v["label"], "who": v["who"]} for k, v in PERSONS.items()],
         "rows": rows, "gerund": table.get("ger", []), "participle": table.get("part", []),
+        "irregular": [f for key in ("ger", "part") for f in table.get(key, []) if is_irregular(infinitive, key, None, f)],
         "seen": sorted(seen),
     }
+
+
+def _met_irregular(verbs: VerbData, infinitive: str, form: str, analysis: dict) -> bool:
+    """Whether a form is irregular however it is read. With pronouns on the end ("dime"), the verb in it is judged."""
+    table = verbs.table(infinitive)
+    readings = analysis.get("forms", [])
+    if not table or not readings:
+        return False
+    bare = plain(form).removesuffix(plain("".join(analysis.get("clitics", []))))
+
+    def odd(tense: str, person: str | None) -> bool:
+        cell = table["tenses"].get(tense, {}).get(person, []) if person else table.get(tense, [])
+        return any(is_irregular(infinitive, tense, person, f) for f in cell if plain(f) == bare)
+
+    return all(odd(r["tense"], r["person"]) for r in readings)
 
 
 def _all_forms(verbs: VerbData, row: sqlite3.Row, seen: list[str]) -> set[str]:
@@ -715,6 +734,7 @@ def detail(conn: sqlite3.Connection, verbs: VerbData, user_id: int, entry_id: in
             "analyses": [describe_form(m["tense"], m["person"]) for m in analysis.get("forms", [])],
             "clitics": analysis.get("clitics", []),
             "also": analysis.get("alternatives", []),
+            "irregular": row["pos"] == "VERB" and _met_irregular(verbs, row["lemma"], f["form"], analysis),
         })
     seen = [f["form"] for f in form_rows]
     out["forms"] = forms

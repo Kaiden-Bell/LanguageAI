@@ -1,12 +1,16 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { api, ApiError, type NotebookEntry, type SentencePart } from './api'
+import { Covered, HideTranslations } from './Covered'
 import { dayLabel } from './dates'
+import { read, write } from './device'
 import LoadError from './LoadError'
 import { usePages } from './usePages'
 import { WordDetail } from './Word'
 import { AddWords, WordRows } from './WordBank'
 import './Notebook.css'
+
+const COVERED_KEY = 'languageai.hideTranslations'
 
 type OpenWord = (id: number, form?: string | null) => void
 
@@ -104,15 +108,6 @@ function EditEntry({ entry: e, onSaved, onClose, onDelete }: {
         <button className="btn ghost n-edit-delete" type="button" onClick={onDelete} disabled={saving}>Delete entry</button>
       </div>
     </form>
-  )
-}
-
-/** A meaning kept covered until it is asked for. The same button covers it again. */
-function Covered({ word, meaning }: { word: string; meaning: string }) {
-  const [shown, setShown] = useState(false)
-  return (
-    <button className={`n-cover${shown ? ' shown' : ''}`} aria-label={shown ? `${word}: ${meaning}. Hide` : `Reveal what ${word} means`}
-      onClick={() => setShown(!shown)}>{shown ? meaning : 'Reveal'}</button>
   )
 }
 
@@ -226,10 +221,7 @@ function Days({ q, refresh, covered, onCover, onOpen, onEdited, onDeleted, onStu
       {!error?.more && failure}
       <div className="n-legend">
         {lit && <p><span className="lit">Golden words</span> are ones you recalled the last time they came up in a review.</p>}
-        <label className="n-hide">
-          <input type="checkbox" checked={covered} onChange={(e) => onCover(e.target.checked)} />
-          Hide translations
-        </label>
+        <HideTranslations covered={covered} onCover={onCover} />
       </div>
       {days.map((d) => (
         <section className="n-day" key={d.label}>
@@ -249,7 +241,7 @@ function Days({ q, refresh, covered, onCover, onOpen, onEdited, onDeleted, onStu
 export default function Notebook({ initialId, onStudy }: { initialId?: number | null; onStudy: () => void }) {
   const [by, setBy] = useState<'day' | 'word'>(initialId ? 'word' : 'day')
   const [search, setSearch] = useState('')
-  const [covered, setCovered] = useState(false)
+  const [covered, setCovered] = useState(() => read(COVERED_KEY) === '1')
   const [adding, setAdding] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [refresh, setRefresh] = useState(0)
@@ -257,6 +249,10 @@ export default function Notebook({ initialId, onStudy }: { initialId?: number | 
   const left = useRef<{ y: number; at: Element | null }>({ y: 0, at: null })
   const q = search.trim()
   const reload = () => setRefresh((r) => r + 1)
+  const cover = (on: boolean) => {
+    setCovered(on)
+    write(COVERED_KEY, on ? '1' : null)
+  }
 
   const open: OpenWord = (id, form) => {
     if (!word) left.current = { y: window.scrollY, at: document.activeElement }
@@ -302,12 +298,12 @@ export default function Notebook({ initialId, onStudy }: { initialId?: number | 
         </div>
         {notice && <p className="notice" role="status">{notice}</p>}
         {by === 'day' ? (
-          <Days q={q} refresh={refresh} covered={covered} onCover={setCovered} onOpen={open} onStudy={onStudy} onEdited={reload} onDeleted={(message) => {
+          <Days q={q} refresh={refresh} covered={covered} onCover={cover} onOpen={open} onStudy={onStudy} onEdited={reload} onDeleted={(message) => {
             setNotice(message)
             reload()
           }} />
         ) : (
-          <WordRows q={q} refresh={refresh} onOpen={open} onStudy={onStudy} onAdd={() => setAdding(true)} />
+          <WordRows q={q} refresh={refresh} covered={covered} onCover={cover} onOpen={open} onStudy={onStudy} onAdd={() => setAdding(true)} />
         )}
       </div>
     </>
