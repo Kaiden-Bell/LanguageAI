@@ -12,6 +12,7 @@ from . import bank
 from .analyze import analyze, normalize, plain
 from .parse import parse_term
 from .verbs import VerbData
+from ..schemas import normalize_token
 
 _WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 
@@ -63,6 +64,48 @@ def set_meaning(conn: sqlite3.Connection, verbs: VerbData, user_id: int, session
                          (json.dumps(analysis, ensure_ascii=False), *key))
         return
     bank.set_user_translation(conn, entry_id, meaning or None)
+
+
+def set_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, session_id: int, term_id: int, text: str,
+             meaning: str | None = None) -> None:
+    """Correct the Spanish of a logged term. The learner's own meaning stays unless a new one is given ("" removes
+    it). Raises LookupError when the term isn't in that session, ValueError when the correction can't be filed."""
+    term = conn.execute(
+        "SELECT t.*, s.created_at FROM study_terms t JOIN study_sessions s ON s.id = t.study_session_id"
+        " WHERE t.id = ? AND t.study_session_id = ?", (term_id, session_id)).fetchone()
+    if term is None:
+        raise LookupError
+    old_text, logged = _read(term, verbs)
+    rows = conn.execute(
+        f"{bank.ENTRY_SELECT} JOIN bank_entry_concepts own ON own.bank_entry_id = e.id AND own.role = 'TERM'"
+        " WHERE own.concept_id = ? AND e.user_id = ?", (term["concept_id"], user_id)).fetchall()
+    if len(rows) > 1:
+        raise ValueError("This was saved as separate words, so its text can't be changed.")
+    own = logged
+    if rows and _is_form(rows[0], old_text):
+        form = conn.execute("SELECT analysis_json FROM bank_forms WHERE bank_entry_id = ? AND form = ?",
+                            (rows[0]["id"], normalize(old_text))).fetchone()
+        own = (json.loads(form["analysis_json"]).get("meaning") if form else None) or logged
+    elif rows:
+        own = rows[0]["user_translation"] or logged
+    if meaning is not None:
+        own = meaning or None
+    if own is None and parse_term(text, verbs).is_english:
+        raise ValueError(f"“{text}” reads as English. Add what it means if it is Spanish.")
+
+    token = normalize_token(text)
+    concept = bank.term_concept(conn, token)
+    if conn.execute("SELECT 1 FROM study_terms WHERE study_session_id = ? AND concept_id = ? AND id != ?",
+                    (session_id, concept, term_id)).fetchone():
+        raise ValueError(f"“{text}” is already in this entry.")
+    conn.execute("UPDATE study_terms SET concept_id = ?, original_text = ?, meaning = ? WHERE id = ?",
+                 (concept, text, own, term_id))
+    if concept != term["concept_id"]:
+        entry_ids = bank.correct_term(conn, verbs, user_id, term["concept_id"], concept, text, term["created_at"], own)
+        if meaning is not None and entry_ids:
+            set_meaning(conn, verbs, user_id, session_id, term_id, entry_ids[0], meaning)
+    elif meaning is not None:
+        set_meaning(conn, verbs, user_id, session_id, term_id, rows[0]["id"] if rows else None, meaning)
 
 
 class _Entries:

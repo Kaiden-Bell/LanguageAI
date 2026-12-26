@@ -32,6 +32,11 @@ def _concept(conn: sqlite3.Connection, category: str, token: str) -> int:
                         (LANGUAGE, category, token)).fetchone()["id"]
 
 
+def term_concept(conn: sqlite3.Connection, token: str) -> int:
+    """The concept a term logged in a study session is filed under."""
+    return _concept(conn, "VOCABULARY", token)
+
+
 def ensure_lexeme(conn: sqlite3.Connection, lemma: str, pos: str | None) -> int:
     conn.execute("INSERT OR IGNORE INTO lexemes (language_code, lemma, pos) VALUES (?, ?, ?)", (LANGUAGE, lemma, pos))
     row = conn.execute("SELECT id, pos, redirect_lexeme_id FROM lexemes WHERE language_code = ? AND lemma = ?",
@@ -347,12 +352,60 @@ def _absorb(conn, target: int, source: int) -> None:
     """The emptied entry goes, and everything about it lives on in the other."""
     conn.execute("INSERT OR IGNORE INTO bank_entry_concepts (bank_entry_id, concept_id, role)"
                  " SELECT ?, concept_id, role FROM bank_entry_concepts WHERE bank_entry_id = ?", (target, source))
+    _inherit(conn, target, source)
+    conn.execute("DELETE FROM bank_entries WHERE id = ?", (source,))
+
+
+def _inherit(conn, target: int, source: int) -> None:
+    """The practice history of one entry becomes the other's."""
     conn.execute("UPDATE bank_entries SET (box, due_at, last_tested_at, last_outcome) ="
                  " (SELECT box, due_at, last_tested_at, last_outcome FROM bank_entries WHERE id = ?)"
                  " WHERE id = ? AND last_tested_at IS NULL", (source, target))
     _merge_stats(conn, target, source)
     conn.execute("UPDATE assessment_items SET bank_entry_id = ? WHERE bank_entry_id = ?", (target, source))
-    conn.execute("DELETE FROM bank_entries WHERE id = ?", (source,))
+
+
+def correct_term(conn: sqlite3.Connection, verbs: VerbData, user_id: int, old_concept: int, new_concept: int,
+                 text: str, now: str, meaning: str | None) -> list[int]:
+    """A logged term was corrected, and study_terms already says so. File it again, and drop what only the
+    mistake had added. History moves along when the mistake was its own entry and has one clear successor.
+    Runs inside the caller's transaction. Returns the entries the term has now."""
+    linked = "SELECT bank_entry_id FROM bank_entry_concepts b JOIN bank_entries e ON e.id = b.bank_entry_id" \
+             " WHERE b.concept_id = ? AND e.user_id = ?"
+    old = {r[0] for r in conn.execute(linked, (old_concept, user_id))}
+    kinds = {r["id"]: r["kind"] for r in conn.execute("SELECT id, kind FROM bank_entries WHERE user_id = ?", (user_id,))}
+    new = ingest_term(conn, verbs, user_id, new_concept, text, now, meaning=meaning)
+    kinds |= {r["id"]: r["kind"] for r in conn.execute("SELECT id, kind FROM bank_entries WHERE user_id = ?", (user_id,))}
+
+    # Which entries go depends on every other place they were logged, so try it and look.
+    conn.execute("SAVEPOINT trial")
+    forget_terms(conn, user_id, [old_concept])
+    kept = {r[0] for r in conn.execute("SELECT id FROM bank_entries WHERE user_id = ?", (user_id,))}
+    conn.execute("ROLLBACK TO trial")
+    conn.execute("RELEASE trial")
+    for kind in ("PHRASE", "WORD"):
+        lost = [i for i in old - kept if kinds[i] == kind]
+        gained = [i for i in new if i not in old and kinds[i] == kind]
+        if len(lost) == len(gained) == 1:
+            _inherit(conn, gained[0], lost[0])
+            conn.execute(
+                "UPDATE concept_evidence SET concept_id = (SELECT concept_id FROM bank_entries WHERE id = ?)"
+                " WHERE concept_id = (SELECT concept_id FROM bank_entries WHERE id = ?) AND assessment_item_id IN"
+                " (SELECT i.id FROM assessment_items i JOIN assessments a ON a.id = i.assessment_id WHERE a.user_id = ?)",
+                (gained[0], lost[0], user_id))
+    forget_terms(conn, user_id, [old_concept])
+
+    # A word that stays may still list the mistake among the forms met.
+    mistaken = set(tokens(conn.execute("SELECT token FROM concepts WHERE id = ?", (old_concept,)).fetchone()["token"]))
+    for entry_id in old & kept:
+        if kinds[entry_id] != "WORD":
+            continue
+        logged = {w for r in conn.execute(
+            "SELECT c.token FROM bank_entry_concepts b JOIN concepts c ON c.id = b.concept_id WHERE b.bank_entry_id = ?",
+            (entry_id,)) for w in tokens(r["token"])}
+        for form in mistaken - logged:
+            conn.execute("DELETE FROM bank_forms WHERE bank_entry_id = ? AND form = ?", (entry_id, form))
+    return new
 
 
 def forget_terms(conn: sqlite3.Connection, user_id: int, concept_ids: list[int]) -> int:

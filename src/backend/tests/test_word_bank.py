@@ -855,6 +855,74 @@ def test_a_corrected_meaning_leaves_nothing_of_the_old_one(online, correct):
     assert _day(online)["words"][0]["meaning"] == "to be able"
 
 
+def _correct(client, text, new, meaning=None, status=200):
+    day = _day(client)
+    word = next(w for w in day["words"] if w["text"] == text)
+    body = {"terms": [{"term_id": word["term_id"], "text": new}]}
+    if meaning is not None:
+        body["meanings"] = [{"term_id": word["term_id"], "entry_id": word["entry_id"], "meaning": meaning}]
+    r = client.patch(f"/api/study-sessions/{day['id']}", json=body)
+    assert r.status_code == status, r.text
+    return r
+
+
+def _heads(client):
+    return {i["headword"] for i in client.get("/api/bank", params={"limit": 200}).json()["items"]}
+
+
+def test_a_misspelled_word_can_be_corrected_and_keeps_its_history(online, raw_db):
+    _log(online, terms=["malleta", "poder"], meanings={"malleta": "suitcase"})
+    before = online.get("/api/progress").json()["total_xp"]
+    with raw_db:
+        raw_db.execute("UPDATE bank_entries SET hits = 2, misses = 1, box = 3, last_outcome = 'HIT', due_at = '2027-01-01T00:00:00Z',"
+                       " last_tested_at = '2026-12-01T00:00:00Z' WHERE id = ?", (entry(online, "malleta")["id"],))
+    _correct(online, "malleta", "maleta")
+    assert _heads(online) == {"maleta", "poder"}
+    assert [(w["text"], w["meaning"]) for w in _day(online)["words"]][0] == ("maleta", "suitcase")
+    row = raw_db.execute("SELECT * FROM bank_entries WHERE id = ?", (entry(online, "maleta")["id"],)).fetchone()
+    assert (row["hits"], row["misses"], row["box"], row["due_at"]) == (2, 1, 3, "2027-01-01T00:00:00Z")
+    assert online.get("/api/progress").json()["total_xp"] == before
+
+
+def test_a_corrected_phrase_takes_its_words_along(online):
+    _log(online, terms=["te estrano"], meanings={"te estrano": "I miss you"})
+    _correct(online, "te estrano", "te extraño")
+    assert _heads(online) == {"te extraño", "extrañar"}
+    assert entry(online, "te extraño")["translation"] == "I miss you"
+
+
+def test_a_word_logged_elsewhere_stays_as_it_was(online, raw_db):
+    _log(online, terms=["pero"], meanings={"pero": "but"})
+    _log(online, terms=["pero"])
+    with raw_db:
+        raw_db.execute("UPDATE bank_entries SET hits = 4 WHERE id = ?", (entry(online, "pero")["id"],))
+    _correct(online, "pero", "perro", meaning="dog")
+    assert _heads(online) == {"pero", "perro"}
+    assert entry(online, "pero")["translation"] == "but" and entry(online, "perro")["translation"] == "dog"
+    hits = dict(raw_db.execute("SELECT l.lemma, e.hits FROM bank_entries e JOIN lexemes l ON l.id = e.lexeme_id").fetchall())
+    assert hits == {"pero": 4, "perro": 0}
+
+
+def test_a_corrected_form_leaves_the_forms_met(online):
+    _log(online, terms=["quieres"])
+    _log(online, terms=["quiero"], meanings={"quiero": "I want"})
+    _correct(online, "quiero", "quisiera", meaning="I would like")
+    forms = online.get(f"/api/bank/{entry(online, 'querer')['id']}").json()["forms"]
+    assert {f["form"]: f["meaning"] for f in forms} == {"quieres": None, "quisiera": "I would like"}
+
+
+def test_a_corrected_term_must_make_sense(online):
+    _log(online, terms=["poder", "viajar"])
+    assert "already" in _correct(online, "poder", "Viajar", status=422).json()["detail"]
+    assert "English" in _correct(online, "poder", "the bread", status=422).json()["detail"]
+    _correct(online, "poder", " ", status=422)
+    assert [w["text"] for w in _day(online)["words"]] == ["poder", "viajar"] and _heads(online) == {"poder", "viajar"}
+    older = _day(online)["words"][0]["term_id"]
+    _log(online, terms=["hablar"])
+    r = online.patch(f"/api/study-sessions/{_day(online)['id']}", json={"terms": [{"term_id": older, "text": "comer"}]})
+    assert r.status_code == 404
+
+
 def test_a_correction_must_fit_its_entry(online):
     _log(online, terms=["poder"])
     _log(online, terms=["viajar"])
