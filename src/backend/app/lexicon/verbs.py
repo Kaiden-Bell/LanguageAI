@@ -14,12 +14,24 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-# Real verbs hardly anyone uses, whose forms are also those of an everyday one: "eres" is ser, not erar.
-_RARE = frozenset(("erar", "hacendar", "veer", "solar"))
+# Verbs people use far less than the everyday one they share forms with: "eres" is ser, not erar, and "vende"
+# is vender, not vendar.
+_RARE = frozenset("""erar hacendar veer solar salgar seer vivar comedir imprimar entrabar aponer
+vengar vendar consumar""".split())
 # Where two everyday verbs share a form, the one people nearly always mean.
 _USUALLY = {
     "creo": "creer", "crees": "creer", "cree": "creer", "creemos": "creer", "creen": "creer",
     "siento": "sentir", "sientes": "sentir", "siente": "sentir", "sienten": "sentir",
+    "sale": "salir", "sales": "salir", "salen": "salir",
+    "podemos": "poder", "podéis": "poder", "podamos": "poder", "podáis": "poder",
+}
+# What the learner says a form means can only be the other verb: "vengo - I avenge".
+ONLY_MEANS = {
+    "vengar": frozenset("avenge avenges avenged avenging revenge".split()),
+    "vendar": frozenset("bandage bandages bandaged bandaging blindfold blindfolds".split()),
+    "consumar": frozenset("consummate consummates commit commits".split()),
+    "salar": frozenset("salt salts salted salting".split()),
+    "podar": frozenset("prune prunes pruned pruning trim trims".split()),
 }
 
 

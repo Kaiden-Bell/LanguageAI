@@ -366,8 +366,11 @@ CREATE TABLE api_keys (
 # Again, now that "fue bueno" is read as ser and "agua" and "amigo" as themselves.
 SCHEMA_V16 = "INSERT OR IGNORE INTO pending_jobs (name) VALUES ('regroup_forms');"
 
+# Again, now that "salgo" is read as salir, "vive" as vivir and "podemos" as poder.
+SCHEMA_V17 = SCHEMA_V16
+
 MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
-              SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16]
+              SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17]
 
 
 def utc_timestamp(moment: datetime | None = None) -> str:
