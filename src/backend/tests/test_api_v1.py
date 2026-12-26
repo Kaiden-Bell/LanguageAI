@@ -114,7 +114,21 @@ def test_a_session_logged_here_is_the_same_as_one_logged_in_the_app(api, authed)
     assert api.post("/api/v1/study-sessions", json={**SESSION, "sentences": []}).status_code == 422
 
 
+def test_analytics_match_what_the_app_shows(api, authed):
+    api.post("/api/v1/study-sessions", json=SESSION)
+    for period, points in (("7d", 7), ("30d", 30), ("all", 1)):
+        body = api.get("/api/v1/analytics", params={"period": period}).json()
+        shown = authed.get("/api/progress/analytics", params={"period": period}).json()
+        assert body["study_minutes"] == 25 and body["sessions"] == 1 and len(body["activity"]) == points
+        assert body["xp"] == shown["summary"]["xp"] == body["total_xp"] > 0
+        assert body["activity"] == shown["series"]
+        assert body["rank"] == shown["progress"]["rank"]["name"]
+        assert (body["streak_days"], body["active_today"]) == (1, True)
+    assert api.get("/api/v1/analytics", params={"period": "1y"}).status_code == 422
+    assert authed.get("/api/v1/analytics").status_code == 401
+
+
 def test_the_schema_describes_this_api_only(client):
     schema = client.get("/api/v1/openapi.json").json()
-    assert set(schema["paths"]) == {"/api/v1/words", "/api/v1/study-sessions"}
+    assert set(schema["paths"]) == {"/api/v1/words", "/api/v1/study-sessions", "/api/v1/analytics"}
     assert schema["components"]["securitySchemes"]["HTTPBearer"]["scheme"] == "bearer"
