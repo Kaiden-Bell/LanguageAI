@@ -232,6 +232,12 @@
   gap: 1rem;
 }
 
+.n-edit-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 1rem 1.5rem;
+}
+
 .n-edit label > span:first-child {
   color: var(--ink-2);
   font-size: 0.95rem;
@@ -299,19 +305,13 @@
 }
 
 .n-row {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.3rem 1.25rem;
   align-items: baseline;
-  width: 100%;
   padding: 1rem 0;
-  border: 0;
   border-top: 1px solid var(--line);
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 
 .n-row-head {
@@ -323,8 +323,45 @@
 }
 
 .n-headword {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
   font: 1.35rem/1.35 var(--font-display);
   overflow-wrap: anywhere;
+}
+
+/* Every button is positioned and shrinks when pressed (index.css). Either would trap the hit area inside the word. */
+.n-row .n-headword,
+.n-row .n-headword:active:not(:disabled) {
+  position: static;
+  transform: none;
+}
+
+.n-headword.lit {
+  color: var(--lamp);
+}
+
+.n-headword::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.n-headword:focus-visible {
+  outline: none;
+}
+
+.n-headword:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.n-row .n-cover {
+  position: relative;
+  z-index: 1;
 }
 
 .n-row:hover .n-headword {

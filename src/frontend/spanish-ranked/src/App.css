@@ -253,6 +253,7 @@ h3.sub:first-of-type {
 }
 
 .conj-scroll {
+  position: relative;
   overflow-x: auto;
   margin: 0 -0.5rem;
   padding: 0 0.5rem;

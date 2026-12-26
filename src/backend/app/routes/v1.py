@@ -1,17 +1,17 @@
 """The public API, for scripts and assistants (docs/API.md). Other people's code depends on what is here, so
 fields are only ever added. Docstrings and descriptions end up in the schema an assistant reads."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.openapi.utils import get_openapi
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from .. import study
+from .. import analytics, study
 from ..deps import api_user, get_db
 from ..lexicon import bank
-from ..schemas import StudySessionCreated, StudySessionIn, StudySessionPage, no_control_chars
+from ..schemas import AnalyticsPeriod, StudySessionCreated, StudySessionIn, StudySessionPage, no_control_chars
 
 router = APIRouter(prefix="/api/v1", tags=["v1"])
 
@@ -66,6 +66,24 @@ class Word(BaseModel):
 class WordPage(BaseModel):
     total: int
     items: list[Word]
+
+
+class Activity(BaseModel):
+    start: date = Field(description="The day, or the first of the month when the period is all.")
+    xp: int
+    study_minutes: int
+
+
+class Analytics(BaseModel):
+    period: AnalyticsPeriod
+    xp: int = Field(description="XP earned in the period.")
+    study_minutes: int = Field(description="Minutes logged in the period.")
+    sessions: int = Field(description="Study sessions logged in the period.")
+    activity: list[Activity] = Field(description="Oldest first, days without study included.")
+    total_xp: int
+    rank: str
+    streak_days: int
+    active_today: bool
 
 
 class SessionIn(StudySessionIn):
@@ -125,6 +143,20 @@ def recent_sessions(
 ):
     """Logged study sessions, newest first."""
     return study.newest(conn, user_id, limit, offset)
+
+
+@router.get("/analytics", response_model=Analytics)
+def study_analytics(request: Request, period: AnalyticsPeriod = "30d", user_id: int = Depends(api_user),
+                    conn=Depends(get_db)):
+    """XP, study time and sessions over a period, with the current rank and streak."""
+    # One snapshot, in case background grading finishes mid-request.
+    with conn:
+        conn.execute("BEGIN")
+        r = analytics.report(conn, user_id, period, datetime.now(timezone.utc), request.app.state.settings.tz)
+    return Analytics(period=r.period, xp=r.summary.xp, study_minutes=r.summary.study_minutes, sessions=r.summary.sessions,
+                     activity=[Activity(**p.model_dump()) for p in r.series], total_xp=r.progress.total_xp,
+                     rank=r.progress.rank.name, streak_days=r.progress.streak.current,
+                     active_today=r.progress.streak.active_today)
 
 
 @router.get("/openapi.json", include_in_schema=False)

@@ -261,6 +261,7 @@ export type ConjugationRow = {
   when: string
   core: boolean
   cells: Record<string, string[]>
+  irregular: Record<string, string[]>
 }
 
 export type Conjugation = {
@@ -269,11 +270,12 @@ export type Conjugation = {
   rows: ConjugationRow[]
   gerund: string[]
   participle: string[]
+  irregular: string[]
   seen: string[]
 }
 
 export type BankDetail = BankSummary & {
-  forms: { form: string; meaning: string | null; analyses: FormAnalysis[]; clitics: string[]; also: string[]; sentences: FormSentence[] }[]
+  forms: { form: string; meaning: string | null; analyses: FormAnalysis[]; clitics: string[]; also: string[]; irregular: boolean; sentences: FormSentence[] }[]
   breakdown: { surface: string; lemma: string; pos: string | null; entry_id: number | null; translation: string | null; readings: FormAnalysis[] }[]
   senses: { pos: string; senses: { gloss: string }[] }[]
   user_translation: string | null
@@ -498,6 +500,7 @@ export const api = {
   editSession: (id: number, patch: {
     sentences: string[]
     context_text: string
+    terms: { term_id: number; text: string }[]
     meanings: { term_id: number; entry_id: number | null; meaning: string }[]
   }) => request<StudySession>('PATCH', `/api/study-sessions/${id}`, patch),
   deleteSession: (id: number) =>

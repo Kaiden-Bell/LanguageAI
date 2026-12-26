@@ -63,6 +63,13 @@ def _english_first(a: str, b: str, verbs: VerbData) -> bool:
                           and not any(is_english_word(w, verbs) or looks_english(w) for w in tokens(b)))
 
 
+def could_be_english(text: str, verbs: VerbData) -> bool:
+    """Whether a text can be somebody's English meaning, and not more Spanish: "suitcase", not "pues nada"."""
+    words = tokens(text)
+    return not any(surely_spanish(w, verbs) for w in words) and (
+        _score(text, verbs) <= 0 or any(is_english_word(w, verbs) or looks_english(w) for w in words))
+
+
 def parse_term(text: str, verbs: VerbData) -> ParsedTerm:
     raw = " ".join(text.split())
     kind_hint = None

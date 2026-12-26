@@ -232,3 +232,10 @@ button.w-row:hover .w-es {
   padding-top: 1.25rem;
   border-top: 1px solid var(--line);
 }
+
+/* An irregular form in the conjugation table. */
+.conj .irr {
+  display: inline;
+  margin-left: 0.1em;
+  color: var(--ink-3);
+}
