@@ -173,6 +173,10 @@
   margin: 1.75rem 0 1.25rem;
 }
 
+.demo-check:not(:empty) {
+  margin-bottom: 1rem;
+}
+
 .demo-note {
   max-width: 34rem;
   color: var(--ink-2);

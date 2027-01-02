@@ -259,7 +259,7 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
     const controller = new AbortController()
     Promise.all([api.settings(controller.signal), api.systemStatus(controller.signal)])
       .then(([prefs, status]) => {
-        if (demo) setOutage(status.model === 'ok' ? null : 'AI grading isn’t available right now: this visit has used its share, or the demo’s budget is spent for now. Quizzes leave out the written sentence.')
+        if (demo) setOutage(status.model === 'ok' ? null : 'AI grading isn’t available right now: today’s graded quizzes are used up, or the demo’s budget is spent for now. Quizzes leave out the written sentence.')
         else if (status.model !== 'ok') setOutage('The local language model is not reachable, so quizzes skip free sentences and sentence practice is unavailable.')
         else if (status.languagetool !== 'ok') setOutage('The grammar checker is offline. Free sentences are graded without its hints.')
         if (!prefs.speaking) setSpeaking('off')
