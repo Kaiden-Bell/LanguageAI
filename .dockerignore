@@ -8,3 +8,10 @@ docs
 **/dist
 **/__pycache__
 src/backend/data
+# Never sent to a remote builder: backups hold real study data.
+*.db
+.agents
+.claude
+.impeccable
+brag-output
+photos-temp

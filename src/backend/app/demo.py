@@ -33,7 +33,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import db, demo_sample
+from . import db, demo_sample, demo_stats
 from .clients.claude import BudgetSpent, ClaudeClient
 from .clients.model import LanguageModel, ModelUnavailable
 from .clients.turnstile import MAX_TOKEN, Turnstile, TurnstileUnavailable
@@ -93,7 +93,7 @@ ROUTES = {
 
 # Lookups are off in the demo, so a new word must not wait for one.
 _VISIT_SQL = """
-CREATE TABLE demo_visit (device TEXT NOT NULL);
+CREATE TABLE demo_visit (device TEXT NOT NULL, day TEXT NOT NULL, last_sample_quiz INTEGER NOT NULL);
 CREATE TABLE demo_graded (quiz INTEGER PRIMARY KEY, calls INTEGER NOT NULL);
 UPDATE users SET must_change_password = 0;
 CREATE TRIGGER demo_new_lexeme AFTER INSERT ON lexemes WHEN NEW.enrich_status = 'pending'
@@ -169,6 +169,7 @@ class DailyQuizzes:
         with closing(db.connect(path)) as conn, conn:
             conn.execute("CREATE TABLE IF NOT EXISTS quiz_days (day TEXT PRIMARY KEY, salt BLOB NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS graded_quizzes (who TEXT PRIMARY KEY, used INTEGER NOT NULL)")
+        demo_stats.create(path)
 
     def _refusal(self, conn: sqlite3.Connection, device: str, address: str) -> tuple[str | None, list[str]]:
         """Why there is no quiz left, if so, and the keys to count one under."""
@@ -199,6 +200,9 @@ class DailyQuizzes:
                 raise ModelUnavailable(refusal)
             conn.executemany("INSERT INTO graded_quizzes VALUES (?, 1) ON CONFLICT (who) DO UPDATE SET used = used + 1",
                              [(k,) for k in keys])
+            used = conn.execute("SELECT used FROM graded_quizzes WHERE who = ?", (keys[0],)).fetchone()[0]
+            demo_stats.add(conn, self._now().date().isoformat(), ai_quizzes=1,
+                           devices_at_limit=int(used == QUIZZES_PER_DEVICE))
 
     def any_left(self, device: str, address: str) -> bool:
         with closing(db.connect(self._path)) as conn, conn:
@@ -274,9 +278,12 @@ class Visits:
         self._salt = secrets.token_bytes(16)
         self.starts = RateLimit(STARTS_PER_HOUR, 3600)
         self.requests = RateLimit(REQUESTS_PER_MINUTE, 60)
-        self.quizzes = DailyQuizzes(spending_path(settings), now=lambda: self._now())
+        self._stats = spending_path(settings)
+        self.quizzes = DailyQuizzes(self._stats, now=lambda: self._now())
 
     def clear(self) -> None:
+        for path in self._dir.glob("*.db"):  # cut short by a restart, or left by a crash
+            self._count(path)
         shutil.rmtree(self._dir, ignore_errors=True)
         self._dir.mkdir(parents=True)
 
@@ -349,7 +356,8 @@ class Visits:
             with closing(db.connect(path)) as conn:
                 conn.executescript(_VISIT_SQL)
                 with conn:
-                    conn.execute("INSERT INTO demo_visit VALUES (?)", (hash_token(device),))
+                    conn.execute("INSERT INTO demo_visit SELECT ?, ?, COALESCE(MAX(id), 0) FROM assessments",
+                                 (hash_token(device), now.date().isoformat()))
                     conn.execute(
                         "INSERT INTO auth_sessions (user_id, token_hash, csrf_token, expires_at)"
                         " SELECT id, ?, ?, ? FROM users", (name, new_token(), db.utc_timestamp(ends)))
@@ -360,6 +368,12 @@ class Visits:
             self._delete(name)
             raise HTTPException(503, "The demo couldn't start. Please try again in a little while.")
         return token
+
+    def _count(self, path: Path) -> None:
+        try:
+            demo_stats.count_visit(self._stats, path)
+        except (sqlite3.Error, TypeError):  # TypeError: it never finished starting
+            log.warning("a demo visit could not be counted", exc_info=True)
 
     def _delete(self, name: str) -> None:
         for suffix in (".db", ".db-journal"):
@@ -372,6 +386,7 @@ class Visits:
             for name in ended:
                 del self._ends[name]
         for name in ended:
+            self._count(self._dir / f"{name}.db")
             self._delete(name)
         self.starts.forget_old()
         self.requests.forget_old()
@@ -389,7 +404,8 @@ class StartIn(BaseModel):
 @router.get("")
 def about(request: Request):
     """What the start page needs before there is a visit. An empty key means there is no bot check."""
-    return {"turnstile_site_key": request.app.state.settings.demo_turnstile_site_key}
+    settings = request.app.state.settings
+    return {"turnstile_site_key": settings.demo_turnstile_site_key, "waitlist_url": settings.demo_waitlist_url}
 
 
 @router.post("/start", status_code=204)
@@ -463,9 +479,8 @@ def _database_error(request: Request, exc: sqlite3.OperationalError) -> JSONResp
 
 
 def spending_path(settings: Settings) -> Path:
-    path = settings.demo_spending_path or settings.data_dir / "demo-spending.db"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return path
+    settings.demo_counts_path.parent.mkdir(parents=True, exist_ok=True)
+    return settings.demo_counts_path
 
 
 def claude(settings: Settings) -> ClaudeClient:
@@ -476,6 +491,8 @@ def claude(settings: Settings) -> ClaudeClient:
 def install(app: FastAPI, settings: Settings) -> None:
     if bool(settings.demo_turnstile_site_key) != bool(settings.demo_turnstile_secret):
         raise ValueError("Set both LANGUAGEAI_DEMO_TURNSTILE_SITE_KEY and LANGUAGEAI_DEMO_TURNSTILE_SECRET, or neither.")
+    if settings.demo_waitlist_url and not settings.demo_waitlist_url.startswith("https://"):
+        raise ValueError("LANGUAGEAI_DEMO_WAITLIST_URL must start with https://")
     if not settings.demo_turnstile_secret:
         log.warning("The demo has no bot check: set the LANGUAGEAI_DEMO_TURNSTILE_ variables before it goes public.")
     if not settings.demo_address_header:

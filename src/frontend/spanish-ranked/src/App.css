@@ -177,6 +177,14 @@
   margin-bottom: 1rem;
 }
 
+.demo-waitlist {
+  margin-bottom: 1rem;
+}
+
+.demo-waitlist a {
+  color: var(--accent);
+}
+
 .demo-note {
   max-width: 34rem;
   color: var(--ink-2);

@@ -1,6 +1,8 @@
 """Maintenance commands, run inside the container (the owner can't recover a lost password any other way):
 
     docker compose exec -w /app/backend languageai python -m app.manage reset-owner-password
+
+demo-stats is for the public demo (docs/DEMO.md).
 """
 
 import argparse
@@ -8,7 +10,7 @@ import secrets
 import sqlite3
 import sys
 
-from . import db
+from . import db, demo_stats
 from .config import Settings
 from .owner import OWNER_USERNAME
 from .security import hash_password
@@ -37,12 +39,19 @@ def reset_owner_password(conn: sqlite3.Connection) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.manage")
-    parser.add_subparsers(dest="command", required=True).add_parser(
-        "reset-owner-password", help="issue a new one-time password for the owner"
-    )
-    parser.parse_args(argv)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("reset-owner-password", help="issue a new one-time password for the owner")
+    commands.add_parser("demo-stats", help="show how much the public demo was used each day")
+    command = parser.parse_args(argv).command
 
     settings = Settings.from_env()
+    if command == "demo-stats":
+        try:
+            print(demo_stats.report(settings.demo_counts_path))
+        except sqlite3.Error:
+            print(f"No demo totals at {settings.demo_counts_path}.", file=sys.stderr)
+            return 1
+        return 0
     if not settings.db_path.exists():
         print(f"No database at {settings.db_path}; start the app once first.", file=sys.stderr)
         return 1

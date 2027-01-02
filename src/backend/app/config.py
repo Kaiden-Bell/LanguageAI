@@ -49,6 +49,7 @@ class Settings:
     # Cloudflare Turnstile, which keeps bots from starting visits. Without it anything can start one.
     demo_turnstile_site_key: str = ""
     demo_turnstile_secret: str = field(default="", repr=False)
+    demo_waitlist_url: str = ""  # a form for people who want a hosted version. Empty hides the link.
     anthropic_api_key: str = field(default="", repr=False)
 
     @property
@@ -59,6 +60,10 @@ class Settings:
     def db_path(self) -> Path:
         # The demo copies its database to every visitor, so it must never be a real one.
         return self.data_dir / ("demo-template.db" if self.demo else "languageai.db")
+
+    @property
+    def demo_counts_path(self) -> Path:
+        return self.demo_spending_path or self.data_dir / "demo-spending.db"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -97,5 +102,6 @@ class Settings:
             demo_address_header=os.environ.get("LANGUAGEAI_DEMO_ADDRESS_HEADER", ""),
             demo_turnstile_site_key=os.environ.get("LANGUAGEAI_DEMO_TURNSTILE_SITE_KEY", ""),
             demo_turnstile_secret=os.environ.get("LANGUAGEAI_DEMO_TURNSTILE_SECRET", ""),
+            demo_waitlist_url=os.environ.get("LANGUAGEAI_DEMO_WAITLIST_URL", ""),
             anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY", ""),
         )

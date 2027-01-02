@@ -11,6 +11,7 @@ export default function DemoStart({ ended, onStarted }: { ended: boolean; onStar
   const [error, setError] = useState<string | null>(null)
   // null until the bot check has passed; '' when this server has none.
   const [token, setToken] = useState<string | null>(null)
+  const [waitlist, setWaitlist] = useState('')
   const [interactive, setInteractive] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const widget = useRef<TurnstileWidget | null>(null)
@@ -18,7 +19,8 @@ export default function DemoStart({ ended, onStarted }: { ended: boolean; onStar
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    api.aboutDemo(signal).then(async ({ turnstile_site_key: key }) => {
+    api.aboutDemo(signal).then(async ({ turnstile_site_key: key, waitlist_url }) => {
+      setWaitlist(waitlist_url)
       if (!key) return setToken('')
       const shown = await showTurnstile(box.current!, key, {
         signal,
@@ -76,10 +78,17 @@ export default function DemoStart({ ended, onStarted }: { ended: boolean; onStar
       </div>
       <div ref={box} className="demo-check" />
       {error && <p className="error" role="alert">{error}</p>}
+      {waitlist && (
+        <p className="demo-waitlist">
+          {ended ? 'Want to keep your words next time?' : 'Don’t want to host it yourself?'}{' '}
+          <a href={waitlist} target="_blank" rel="noreferrer">Join the waitlist for a hosted version</a>
+        </p>
+      )}
       <p className="demo-note">
-        No account needed. You get your own copy with six weeks of made-up study, deleted after 2 hours. Sentences you
-        write in a quiz are sent to Anthropic’s Claude for grading, so leave out anything personal. You can have 5 quizzes graded a day. To count them and keep bots out, the demo
-        uses a cookie, your network address and Cloudflare Turnstile.
+        No account needed. You get your own copy with six weeks of made-up study, deleted after 2 hours. Only daily totals
+        of visits and quizzes are kept. Sentences you write in a quiz are sent to Anthropic’s Claude for grading, so
+        leave out anything personal. You can have 5 quizzes graded a day. To count them and keep bots out, the demo uses
+        a cookie, your network address and Cloudflare Turnstile.
       </p>
     </section>
   )

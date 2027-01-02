@@ -436,7 +436,7 @@ export const api = {
     request<User>('POST', '/api/auth/login', { username, password }),
   /** Works signed out. Says whether this server is the public demo. */
   health: (signal?: AbortSignal) => request<{ demo: boolean }>('GET', '/api/health', undefined, signal),
-  aboutDemo: (signal?: AbortSignal) => request<{ turnstile_site_key: string }>('GET', '/api/demo', undefined, signal),
+  aboutDemo: (signal?: AbortSignal) => request<{ turnstile_site_key: string; waitlist_url: string }>('GET', '/api/demo', undefined, signal),
   startDemo: (turnstile_token: string) => request<void>('POST', '/api/demo/start', { turnstile_token }),
   logout: () => request<void>('POST', '/api/auth/logout'),
   changePassword: (current_password: string, new_password: string) =>

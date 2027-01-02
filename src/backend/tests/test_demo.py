@@ -11,7 +11,7 @@ import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 
-from app import db, demo
+from app import db, demo, manage
 from app.assessment.feedback import reply_schema
 from app.clients.claude import BudgetSpent, ClaudeClient, cost
 from app.clients.model import ModelUnavailable
@@ -480,7 +480,56 @@ def test_the_bot_check_settings(demo_settings):
     assert "hidden" not in repr(both)
     with TestClient(app := create_app(both, model=FakeModel())) as c:
         assert app.state.turnstile
-        assert c.get("/api/demo").json() == {"turnstile_site_key": "site"}
+        assert c.get("/api/demo").json() == {"turnstile_site_key": "site", "waitlist_url": ""}
+
+
+def test_the_waitlist_link_must_be_a_web_address(demo_settings):
+    with pytest.raises(ValueError, match="WAITLIST"):
+        create_app(replace(demo_settings, demo_waitlist_url="javascript:alert(1)"), model=FakeModel())
+
+
+# ---------- totals ----------
+
+
+def totals(settings):
+    with demo.closing(db.connect(settings.demo_counts_path)) as conn:
+        return [tuple(r) for r in conn.execute("SELECT * FROM demo_days ORDER BY day")]
+
+
+def test_visits_are_counted_when_they_end(app, demo_settings, monkeypatch):
+    monkeypatch.setattr(demo, "QUIZZES_PER_DEVICE", 2)
+    clock = app.state.visits._now
+    clock.time = datetime(2030, 5, 1, 23, tzinfo=timezone.utc)
+    visit(app)
+    b = learner(app)
+    sentence_quiz(b), sentence_quiz(b), sentence_quiz(b)
+    b.post("/api/assessments", json={"focus": "MIXED"})  # never finished
+    clock.time += timedelta(hours=demo.VISIT_HOURS)
+    app.state.visits.sweep()
+    app.state.visits.sweep()
+    assert totals(demo_settings) == [("2030-05-01", 2, 1, 2, 2, 1)]  # the day they started
+
+
+def test_sample_quizzes_are_not_counted(app, demo_settings):
+    with demo.closing(db.connect(demo_settings.db_path)) as conn, conn:
+        conn.execute("INSERT INTO assessments (user_id, language_code, status) SELECT id, 'es', 'GRADED' FROM users")
+    visit(app)
+    app.state.visits.clear()
+    assert [t[1:4] for t in totals(demo_settings)] == [(1, 0, 0)]
+
+
+def test_a_restart_counts_open_visits_and_survives_a_broken_one(demo_settings, monkeypatch, capsys):
+    with TestClient(app := create_app(demo_settings, model=FakeModel())):
+        visit(app)
+        (app.state.visits._dir / "broken.db").write_bytes(b"not a database")
+    assert [t[1] for t in totals(demo_settings)] == [1]
+    monkeypatch.setenv("LANGUAGEAI_DATA_DIR", str(demo_settings.data_dir))
+    monkeypatch.delenv("LANGUAGEAI_DEMO_SPENDING_PATH", raising=False)
+    assert manage.main(["demo-stats"]) == 0
+    header, row = capsys.readouterr().out.splitlines()
+    assert "finished a quiz" in header and row.split()[1:] == ["1", "0", "0", "0", "0"] and len(header) == len(row)
+    monkeypatch.setenv("LANGUAGEAI_DATA_DIR", str(demo_settings.data_dir / "nowhere"))
+    assert manage.main(["demo-stats"]) == 1
 
 
 # ---------- spending ----------
