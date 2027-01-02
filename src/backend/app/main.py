@@ -1,5 +1,6 @@
 import sqlite3
 from contextlib import asynccontextmanager, closing
+from dataclasses import replace
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -64,6 +65,13 @@ def create_app(
             bank.ingest_missing(conn, app.state.verbs)
             if app.state.sources.enabled:
                 reset_offline(conn)
+        if settings.demo:
+            # The workers only know one database. The demo grades inside the request and looks nothing up,
+            # which one pass over the template records.
+            app.state.enricher.run_pending()
+            async with demo.running(app.state.visits):
+                yield
+            return
         if bootstrap_password:
             announce_bootstrap(bootstrap_password)
         app.state.enricher.start()
@@ -73,7 +81,16 @@ def create_app(
         app.state.grader.stop()
         app.state.enricher.stop()
 
-    app = FastAPI(title="Language AI", version=__version__, lifespan=lifespan)
+    if settings.demo:
+        from . import demo  # needs requirements-demo.txt
+
+        settings = replace(settings, online_lookups=False, background_grading=False)
+        app = FastAPI(title="Language AI", version=__version__, lifespan=lifespan, openapi_url=None)
+        demo.install(app, settings)
+        model = model or demo.claude(settings)
+    else:
+        app = FastAPI(title="Language AI", version=__version__, lifespan=lifespan)
+        app.state.visits = None
     app.state.settings = settings
     app.state.model = model or OllamaClient(settings.ollama_url, settings.model_name, settings.model_timeout)
     app.state.grammar = grammar or LanguageToolClient(settings.languagetool_url, settings.languagetool_timeout)
@@ -86,17 +103,9 @@ def create_app(
     app.state.grader = Grader(settings.db_path, app.state.model, app.state.grammar, settings.tz,
                               inline=not settings.background_grading)
 
-    app.include_router(auth_router)
-    app.include_router(sessions_router)
-    app.include_router(progress_router)
-    app.include_router(assessments_router)
-    app.include_router(system_router)
-    app.include_router(bank_router)
-    app.include_router(today_router)
-    app.include_router(boss_router)
-    app.include_router(settings_router)
-    app.include_router(api_keys_router)
-    app.include_router(v1_router)
+    for router in (auth_router, sessions_router, progress_router, assessments_router, system_router, bank_router,
+                   today_router, boss_router, settings_router, api_keys_router, v1_router):
+        app.include_router(demo.only_listed(router) if settings.demo else router)
 
     @app.get("/api/health")
     def health():

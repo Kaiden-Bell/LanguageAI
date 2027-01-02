@@ -18,8 +18,10 @@ RUN python backend/scripts/build_verb_data.py --out /build/verbs.db
 
 FROM python:3.14-slim
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# The public demo is built with --build-arg REQUIREMENTS=requirements-demo.txt, which adds Claude.
+ARG REQUIREMENTS=requirements.txt
+COPY requirements.txt requirements-demo.txt ./
+RUN pip install --no-cache-dir -r ${REQUIREMENTS}
 COPY src/backend/ ./backend/
 COPY --from=verbdata /build/verbs.db ./backend/data/verbs.db
 COPY --from=frontend /build/dist ./frontend-dist

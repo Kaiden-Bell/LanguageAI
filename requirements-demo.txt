@@ -1,0 +1,3 @@
+# Only for the public demo (LANGUAGEAI_DEMO=1), which grades with Claude. Self-hosted installs don't need it.
+-r requirements.txt
+anthropic==2.25.0

@@ -24,7 +24,8 @@ def system_status(
 ):
     """Health of each dependency, cached briefly so a dashboard poll never hammers the sidecars."""
     cached = getattr(request.app.state, "status_cache", None)
-    if cached and time.monotonic() - cached[0] < CACHE_SECONDS:
+    # In the demo the model's status depends on the visitor, and none of the checks leave the server.
+    if cached and not request.app.state.visits and time.monotonic() - cached[0] < CACHE_SECONDS:
         return cached[1]
     try:
         with closing(db.connect(request.app.state.settings.db_path)) as conn:

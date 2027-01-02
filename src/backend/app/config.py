@@ -1,5 +1,5 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -37,6 +37,16 @@ class Settings:
     # Grade model-checked quizzes on a background worker so the learner can keep using the app.
     # Off by default here so tests grade synchronously, on by default in from_env().
     background_grading: bool = False
+    # Public demo (demo.py): a private copy of sample data for every visitor, graded by Claude.
+    demo: bool = False
+    demo_daily_usd: float = 0.50
+    demo_monthly_usd: float = 4.00
+    # Where the spending is counted. It has to outlive the server, unlike the visits.
+    demo_spending_path: Path | None = None
+    # The header in which the host's proxy puts the visitor's address, such as Fly-Client-IP. Only set it
+    # behind a proxy that overwrites it: anyone else could write what they like there.
+    demo_address_header: str = ""
+    anthropic_api_key: str = field(default="", repr=False)
 
     @property
     def tz(self) -> ZoneInfo:
@@ -44,7 +54,8 @@ class Settings:
 
     @property
     def db_path(self) -> Path:
-        return self.data_dir / "languageai.db"
+        # The demo copies its database to every visitor, so it must never be a real one.
+        return self.data_dir / ("demo-template.db" if self.demo else "languageai.db")
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -76,4 +87,10 @@ class Settings:
             lookup_timeout=float(os.environ.get("LANGUAGEAI_LOOKUP_TIMEOUT", 4.0)),
             lookup_contact=os.environ.get("LANGUAGEAI_LOOKUP_CONTACT", ""),
             background_grading=os.environ.get("LANGUAGEAI_BACKGROUND_GRADING", "1") not in ("0", "false", ""),
+            demo=os.environ.get("LANGUAGEAI_DEMO", "") in ("1", "true"),
+            demo_daily_usd=float(os.environ.get("LANGUAGEAI_DEMO_DAILY_USD") or cls.demo_daily_usd),
+            demo_monthly_usd=float(os.environ.get("LANGUAGEAI_DEMO_MONTHLY_USD") or cls.demo_monthly_usd),
+            demo_spending_path=Path(p) if (p := os.environ.get("LANGUAGEAI_DEMO_SPENDING_PATH")) else None,
+            demo_address_header=os.environ.get("LANGUAGEAI_DEMO_ADDRESS_HEADER", ""),
+            anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY", ""),
         )
