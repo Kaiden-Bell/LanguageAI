@@ -15,6 +15,7 @@ import NewSession from './NewSession'
 import Notebook from './Notebook'
 import Scene from './Scene'
 import Boss from './Boss'
+import Privacy from './Privacy'
 import Progress from './Progress'
 import { clearDraft } from './draft'
 import Settings from './Settings'
@@ -97,7 +98,19 @@ function useGradingWatch(signedIn: boolean, onGraded: (n: GradedNotice) => void)
   return grading
 }
 
+/** Whether the address asks for the demo's privacy policy, so that it can be linked to. */
+function usePrivacyPage() {
+  const [open, setOpen] = useState(() => window.location.hash === '#privacy')
+  useEffect(() => {
+    const update = () => setOpen(window.location.hash === '#privacy')
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+  return open
+}
+
 function App() {
+  const privacy = usePrivacyPage()
   // undefined = still checking for an existing session, null = signed out.
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [unreachable, setUnreachable] = useState(false)
@@ -169,6 +182,7 @@ function App() {
   }
 
   function go(next: View) {
+    if (privacy) window.location.hash = ''
     setNotice(undefined)
     setFirstTerm(undefined)
     setWordId(null)
@@ -217,6 +231,7 @@ function App() {
 
   let body
   if (user === undefined) body = <p className="status">Loading…</p>
+  else if (demo && privacy) body = <Privacy />
   else if (user === null) body = demo ? <DemoStart ended={ended} onStarted={setUser} /> : <Login onSignedIn={setUser} />
   else if (user.must_change_password) body = <ChangePassword onChanged={setUser} />
   else if (view === 'new')

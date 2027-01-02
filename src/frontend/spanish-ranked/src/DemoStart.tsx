@@ -85,10 +85,13 @@ export default function DemoStart({ ended, onStarted }: { ended: boolean; onStar
         </p>
       )}
       <p className="demo-note">
-        No account needed. You get your own copy with six weeks of made-up study, deleted after 2 hours. Only daily totals
-        of visits and quizzes are kept. Sentences you write in a quiz are sent to Anthropic’s Claude for grading, so
-        leave out anything personal. You can have 5 quizzes graded a day. To count them and keep bots out, the demo uses
-        a cookie, your network address and Cloudflare Turnstile.
+        No account needed. You get your own copy with six weeks of made-up study, deleted after 2 hours. Sentences you
+        write in a quiz are sent to Anthropic’s Claude for grading, so leave out anything personal. You can have 5
+        quizzes graded a day.
+      </p>
+      <p className="demo-note">
+        Uses your network address and cookies to limit use and keep bots out.{' '}
+        <a href="#privacy">Read more<span className="sr"> in the privacy policy</span></a>
       </p>
     </section>
   )

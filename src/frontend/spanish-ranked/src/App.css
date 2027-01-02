@@ -191,6 +191,51 @@
   font-size: 0.9rem;
 }
 
+.demo-note + .demo-note {
+  margin-top: 0.6rem;
+}
+
+.demo-note a,
+.privacy a {
+  color: var(--accent);
+}
+
+.privacy {
+  max-width: 40rem;
+  margin-block: 2rem 4rem;
+}
+
+.privacy h1 {
+  margin-top: 1.5rem;
+  outline: none;
+}
+
+.privacy h2 {
+  margin: 2rem 0 0.5rem;
+}
+
+.privacy p,
+.privacy li {
+  line-height: 1.6;
+}
+
+.privacy p + p {
+  margin-top: 0.75rem;
+}
+
+.privacy ul {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
+.privacy li + li {
+  margin-top: 0.5rem;
+}
+
+.privacy-date {
+  color: var(--ink-2);
+}
+
 .demo-strip {
   position: relative;
   z-index: 2;
