@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, ApiError, type Assessment as AssessmentData, type AssessmentSummary, type QuizFocus, type QuizPeriodDays } from './api'
+import { useDemo } from './demo'
 import { smoothly } from './motion'
 import Question from './Question'
 import QuestionHeader from './QuestionHeader'
@@ -51,6 +52,7 @@ type RunnerProps = {
 /** Answers one question at a time: code-checked questions show their result straight away. */
 export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThemes, title = 'Quiz', lead, home }: RunnerProps) {
   const { speak, available } = useSpanishVoice()
+  const demo = useDemo()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState<number | null>(null) // item whose feedback is showing
@@ -175,7 +177,7 @@ export function QuizRunner({ quiz, onChange, onDone, onAgain, onOpenWord, onThem
         <div className="q-body">
           <h1 className="q-ask lead">{busy ? 'Grading your answers…' : 'Your answers are saved, but not graded yet'}</h1>
           <p className="t-note">
-            {busy ? 'The local model is reading your sentences.' : 'You get the XP once the quiz has been graded.'}
+            {busy ? `${demo ? 'Claude' : 'The local model'} is reading your sentences.` : 'You get the XP once the quiz has been graded.'}
           </p>
           {!busy && (
             <>
@@ -243,6 +245,7 @@ function RecentQuizzes({ onOpen }: { onOpen: (id: number) => void }) {
 
 export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, initialId }: Props) {
   const voice = useSpanishVoice()
+  const demo = useDemo()
   const [quiz, setQuiz] = useState<AssessmentData | null>(null)
   const [focus, setFocus] = useState<QuizFocus>('MIXED')
   const [periodDays, setPeriodDays] = useState<QuizPeriodDays>()
@@ -256,7 +259,8 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
     const controller = new AbortController()
     Promise.all([api.settings(controller.signal), api.systemStatus(controller.signal)])
       .then(([prefs, status]) => {
-        if (status.model !== 'ok') setOutage('The local language model is not reachable, so quizzes skip free sentences and sentence practice is unavailable.')
+        if (demo) setOutage(status.model === 'ok' ? null : 'AI grading isn’t available right now: today’s graded quizzes are used up, or the demo’s budget is spent for now. Quizzes leave out the written sentence.')
+        else if (status.model !== 'ok') setOutage('The local language model is not reachable, so quizzes skip free sentences and sentence practice is unavailable.')
         else if (status.languagetool !== 'ok') setOutage('The grammar checker is offline. Free sentences are graded without its hints.')
         if (!prefs.speaking) setSpeaking('off')
         else if (!recordingSupported()) setSpeaking('no-mic')
@@ -264,7 +268,7 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
       })
       .catch(() => {})
     return () => controller.abort()
-  }, [])
+  }, [demo])
 
   async function open(id: number) {
     setLoading(true)
@@ -327,7 +331,7 @@ export default function Assessment({ onStudy, onDone, onOpenWord, onThemes, init
             <select id="quiz-focus" value={focus} onChange={(e) => setFocus(e.target.value as QuizFocus)} aria-describedby="focus-hint">
               {offered.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
             </select>
-            <small className="hint" id="focus-hint">{chosen.hint}{chosen.value === 'MIXED' && speaking === 'ok' ? ', and reading aloud' : ''}.</small>
+            <small className="hint" id="focus-hint">{demo ? chosen.hint.replace('the local model grades', 'Claude grades') : chosen.hint}{chosen.value === 'MIXED' && speaking === 'ok' ? ', and reading aloud' : ''}.</small>
           </div>
           <div className="field">
             <label htmlFor="quiz-period">Study period</label>

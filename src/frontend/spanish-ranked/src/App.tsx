@@ -7,11 +7,15 @@ import Assessment from './Assessment'
 import logo from './assets/logo.svg'
 import Bar, { type View } from './Bar'
 import ChangePassword from './ChangePassword'
+import { DemoContext } from './demo'
+import DemoStart from './DemoStart'
+import DemoStrip from './DemoStrip'
 import Login from './Login'
 import NewSession from './NewSession'
 import Notebook from './Notebook'
 import Scene from './Scene'
 import Boss from './Boss'
+import Privacy from './Privacy'
 import Progress from './Progress'
 import { clearDraft } from './draft'
 import Settings from './Settings'
@@ -94,10 +98,24 @@ function useGradingWatch(signedIn: boolean, onGraded: (n: GradedNotice) => void)
   return grading
 }
 
+/** Whether the address asks for the demo's privacy policy, so that it can be linked to. */
+function usePrivacyPage() {
+  const [open, setOpen] = useState(() => window.location.hash === '#privacy')
+  useEffect(() => {
+    const update = () => setOpen(window.location.hash === '#privacy')
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+  return open
+}
+
 function App() {
+  const privacy = usePrivacyPage()
   // undefined = still checking for an existing session, null = signed out.
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [unreachable, setUnreachable] = useState(false)
+  const [demo, setDemo] = useState(false)
+  const [ended, setEnded] = useState(false) // a demo visit that ran out
   const [view, setView] = useState<View>('today')
   const [notice, setNotice] = useState<string>()
   const [visit, setVisit] = useState(0) // choosing the open place again starts it afresh
@@ -118,20 +136,34 @@ function App() {
   }, [])
 
   useEffect(() => {
-    setSignedOutHandler(signedOut)
     const controller = new AbortController()
+    let isDemo = false
+    const health = api.health(controller.signal).then((h) => {
+      isDemo = h.demo
+      setDemo(h.demo)
+    }).catch(() => {})
     api
       .me(controller.signal)
-      .then((u) => {
+      .then(async (u) => {
+        await health
         setCsrfToken(u.csrf_token)
         setUser(u)
+      }, async (err) => {
+        await health // so the sign-in form never flashes up in the demo
+        throw err
       })
       .catch((err) => {
         if (err.name === 'AbortError') return
-        // A 401 already routed us to the sign-in form via the handler; anything else is a real outage.
         if (err.status === 0) setUnreachable(true)
         setUser(null)
       })
+      .finally(() => setSignedOutHandler(() => {
+        signedOut()
+        if (!isDemo) return // the draft waits for the learner to sign in again
+        clearDraft()
+        setView('today')
+        setEnded(true)
+      }))
     return () => controller.abort()
   }, [signedOut])
 
@@ -150,6 +182,7 @@ function App() {
   }
 
   function go(next: View) {
+    if (privacy) window.location.hash = ''
     setNotice(undefined)
     setFirstTerm(undefined)
     setWordId(null)
@@ -198,7 +231,8 @@ function App() {
 
   let body
   if (user === undefined) body = <p className="status">Loading…</p>
-  else if (user === null) body = <Login onSignedIn={setUser} />
+  else if (demo && privacy) body = <Privacy />
+  else if (user === null) body = demo ? <DemoStart ended={ended} onStarted={setUser} /> : <Login onSignedIn={setUser} />
   else if (user.must_change_password) body = <ChangePassword onChanged={setUser} />
   else if (view === 'new')
     body = (
@@ -260,6 +294,7 @@ function App() {
     )
 
   return (
+    <DemoContext value={demo}>
     <div className="shell">
       <header className="top">
         <span className="brand-name">
@@ -268,6 +303,8 @@ function App() {
         </span>
         {signedIn && <Bar view={view} grading={grading.length > 0} onGo={go} />}
       </header>
+      <div className="frame">
+      {demo && signedIn && <DemoStrip view={view} onGo={go} />}
       <main className="stage" data-view={signedIn ? view : 'signin'}>
         <Scene sceneId={signedIn ? sceneId : null} night={signedIn && theme === 'medianoche'} />
         <div className="view">
@@ -275,6 +312,7 @@ function App() {
           {body}
         </div>
       </main>
+      </div>
       {toast && (
         <Toast onClose={() => setToast(null)} action={{ label: 'View results', onClick: () => openQuiz(toast.id) }}>
           <strong>{KIND_LABEL[toast.kind] ?? 'Quiz'} graded</strong>
@@ -284,6 +322,7 @@ function App() {
         </Toast>
       )}
     </div>
+    </DemoContext>
   )
 }
 

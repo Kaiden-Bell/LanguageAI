@@ -47,6 +47,7 @@ def create_assessment(
             conn, request.app.state.verbs, user.id, focus=body.focus, listening=body.listening and prefs.listening,
             model_ok=model.status() == "ok", n=None if body.focus == "SENTENCES" else prefs.quiz_items,
             period_days=body.period_days,
+            with_sentence=bool(request.app.state.visits),  # what a demo visitor came to see
             speaking=body.speaking and prefs.speaking and speech.status() == "ok",
         )
     except NotEnoughMaterial as exc:

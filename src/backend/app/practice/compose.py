@@ -140,6 +140,16 @@ def choose_items(entries, *, n: int, focus: str, listening: bool, allow_write: b
     return items
 
 
+def _end_on_sentence(items: list[Item], entries: list[EntryCtx], now: datetime, rng: random.Random) -> list[Item]:
+    written = [i for i in items if i.item_type == "WRITE"]
+    if not written:
+        kept = {i.entry.id for i in items[:-1]} | {r for i in items[:-1] for r in i.entry.related}
+        for entry in pick(entries, now, len(entries), rng):
+            if entry.id not in kept and (item := BUILDERS["WRITE"](entry, Pool(entries), rng)):
+                return [*items[:-1], item]
+    return [i for i in items if i.item_type != "WRITE"] + written
+
+
 def save(conn: sqlite3.Connection, user_id: int, items: list[Item], *, kind: str, focus: str,
          boss_attempt_id: int | None = None, stages: list[str | None] | None = None) -> int:
     with conn:
@@ -166,7 +176,8 @@ def save(conn: sqlite3.Connection, user_id: int, items: list[Item], *, kind: str
 def compose(conn: sqlite3.Connection, verbs: VerbData, user_id: int, *, kind: str = "QUICK", focus: str = "MIXED",
             listening: bool = True, model_ok: bool = True, n: int | None = None,
             rng: random.Random | None = None, now: datetime | None = None, speaking: bool = False,
-            period_days: int | None = None) -> int:
+            period_days: int | None = None, with_sentence: bool = False) -> int:
+    """with_sentence: end on a free sentence whenever the model is up, instead of leaving it to chance."""
     rng = rng or random.Random()
     now = now or datetime.now(timezone.utc)
     if focus == "SENTENCES" and not model_ok:
@@ -179,6 +190,8 @@ def compose(conn: sqlite3.Connection, verbs: VerbData, user_id: int, *, kind: st
                          allow_write=model_ok and kind == "QUICK", now=now, rng=rng, speaking=speaking,
                          period_days=period_days,
                          first=own_sentence(entries, now, rng) if kind == "WARMUP" else None)
+    if with_sentence and model_ok and focus == "MIXED":
+        items = _end_on_sentence(items, entries, now, rng)
     if len(items) < (MIN_WARMUP_ITEMS if kind == "WARMUP" else min(MIN_ITEMS, n)):
         if not entries:
             raise NotEnoughMaterial("Log a study session first: quizzes are built from the words you have studied.")

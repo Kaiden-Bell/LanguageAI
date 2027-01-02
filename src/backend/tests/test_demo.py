@@ -5,15 +5,19 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import httpx2
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 
-from app import demo
+from app import db, demo, manage
 from app.assessment.feedback import reply_schema
 from app.clients.claude import BudgetSpent, ClaudeClient, cost
 from app.clients.model import ModelUnavailable
+from app.clients.turnstile import Turnstile
 from app.main import create_app
+from app.owner import bootstrap_owner
 
 ENTRY = {"mode": "SELF_STUDY", "activity_type": "WRITING", "duration_minutes": 20,
          "terms": ["hablar - to speak", "casa - house"], "sentences": ["Yo hablo en mi casa."]}
@@ -38,6 +42,21 @@ class Clock:
 
     def __call__(self):
         return self.time
+
+
+@pytest.fixture(autouse=True)
+def empty_template(monkeypatch):
+    """These tests start from nothing. The sample learner has its own (test_demo_sample.py)."""
+    built = []
+
+    def build(path, verbs, now, tz):
+        with demo.closing(db.connect(path)) as conn:
+            db.migrate(conn)
+            bootstrap_owner(conn)
+        built.append(now)
+
+    monkeypatch.setattr(demo.demo_sample, "build", build)
+    return built
 
 
 @pytest.fixture
@@ -146,6 +165,18 @@ def test_a_real_database_is_never_used(settings, demo_settings):
     assert settings.db_path.read_bytes() == real
 
 
+def test_the_sample_is_rebuilt_once_a_day(app, empty_template):
+    visits, verbs = app.state.visits, app.state.verbs
+    empty_template.clear()
+    visits._now.time = datetime(2030, 5, 1, 10, tzinfo=timezone.utc)
+    for _ in range(2):
+        visits.build_template(verbs)
+    visits._now.time += timedelta(days=1)
+    visits.build_template(verbs)
+    assert [t.day for t in empty_template] == [1, 2]
+    visit(app)
+
+
 def test_words_never_wait_for_a_lookup(app):
     b = visit(app)
     b.post("/api/study-sessions", json=ENTRY)
@@ -247,7 +278,7 @@ def test_only_listed_routes_exist(app, client):
                 found |= routes(nested)
         return found
 
-    ours = {("POST", "/api/demo/start"), ("GET", "/api/health")}
+    ours = {("POST", "/api/demo/start"), ("GET", "/api/demo"), ("GET", "/api/health")}
     assert routes(app) == demo.ROUTES | ours
     assert demo.ROUTES <= routes(client.app)  # no typo in the list
 
@@ -281,30 +312,224 @@ def sentence_quiz(b):
         "answers": [{"item_id": i["id"], "text": "Yo hablo en mi casa."} for i in quiz["items"]]})
 
 
-def test_ai_calls_are_limited_per_visit(app):
-    entry = {**ENTRY, "terms": ["hablar - to speak", "casa - house", "comer - to eat"]}
-    a = visit(app)
-    a.post("/api/study-sessions", json=entry)
-    assert [sentence_quiz(a).json()["status"] for _ in range(2)] == ["GRADED", "GRADED"]  # three sentences each
-    assert app.state.model.calls == demo.AI_CALLS
+TERMS = {**ENTRY, "terms": ["hablar - to speak", "casa - house", "comer - to eat"]}
+
+
+def learner(app, address="203.0.113.1", device=None):
+    """A visit with words to quiz. ``device`` is an earlier browser to carry on as."""
+    b = browser(app, address)
+    if device:
+        b.cookies.set(demo.DEVICE_COOKIE, device.cookies[demo.DEVICE_COOKIE])
+    assert b.post("/api/demo/start").status_code == 204
+    b.headers["X-CSRF-Token"] = b.get("/api/auth/me").json()["csrf_token"]
+    assert b.post("/api/study-sessions", json=TERMS).status_code == 201
+    return b
+
+
+def test_graded_quizzes_are_limited_per_device(app):
+    a = learner(app)
+    assert [sentence_quiz(a).json()["status"] for _ in range(demo.QUIZZES_PER_DEVICE)] == ["GRADED"] * 5
+    assert app.state.model.calls == 15  # three sentences each, which count as one quiz
     assert sentence_quiz(a).status_code == 503
     assert a.get("/api/system/status").json()["model"] == "down"
     mixed = a.post("/api/assessments", json={"focus": "MIXED"})  # quizzes go on without the sentence
     assert mixed.status_code == 201 and "WRITE" not in {i["item_type"] for i in mixed.json()["items"]}
+
+    again = learner(app, "203.0.113.9", device=a)  # a new visit from another network is still the same browser
+    assert again.get("/api/system/status").json()["model"] == "down"
+    assert sentence_quiz(learner(app)).json()["status"] == "GRADED"  # someone else on the first network
+
+    app.state.visits._now.time += timedelta(days=1)
+    assert sentence_quiz(learner(app, device=a)).json()["status"] == "GRADED"
+
+
+def test_graded_quizzes_are_limited_per_address(app, monkeypatch):
+    monkeypatch.setattr(demo, "QUIZZES_PER_ADDRESS", 3)
+    a, b = learner(app), learner(app)
+    assert [sentence_quiz(x).json()["status"] for x in (a, b, a)] == ["GRADED"] * 3
+    assert sentence_quiz(a).status_code == sentence_quiz(b).status_code == 503
+    assert sentence_quiz(learner(app)).status_code == 503  # clearing cookies doesn't help
+    assert sentence_quiz(learner(app, "203.0.113.2")).json()["status"] == "GRADED"
+
+
+def test_daily_quizzes_survive_a_restart_and_are_forgotten_the_next_day(tmp_path):
+    clock, path = Clock(), tmp_path / "s.db"
+    clock.time = datetime(2026, 1, 30, 12, tzinfo=timezone.utc)
+    for _ in range(demo.QUIZZES_PER_DEVICE):
+        demo.DailyQuizzes(path, now=clock).take("phone", "203.0.113.1")
+    quizzes = demo.DailyQuizzes(path, now=clock)
+    with pytest.raises(ModelUnavailable, match="today's 5"):
+        quizzes.take("phone", "203.0.113.1")
+    assert quizzes.any_left("laptop", "203.0.113.1")
+
+    def rows():
+        with demo.closing(db.connect(path)) as conn:
+            return [tuple(r) for r in conn.execute("SELECT who, used FROM graded_quizzes")]
+
+    assert [used for _, used in rows()] == [5, 5] and "203.0.113.1" not in str(rows())
+    clock.time += timedelta(days=1)
+    assert quizzes.any_left("phone", "203.0.113.1") and rows() == []
+
+
+def test_two_quizzes_cannot_both_be_the_last(tmp_path):
+    quizzes = demo.DailyQuizzes(tmp_path / "s.db")
+
+    def take(_):
+        try:
+            quizzes.take("phone", "203.0.113.1")
+            return True
+        except ModelUnavailable:
+            return False
+
+    with ThreadPoolExecutor(12) as pool:
+        assert sum(pool.map(take, range(24))) == demo.QUIZZES_PER_DEVICE
+
+
+def test_ipv4_written_as_ipv6_is_not_one_shared_address(app):
+    keys = {app.state.visits.address_key(Request({"type": "http", "headers": [(b"x-address", a)]}))
+            for a in (b"::ffff:203.0.113.1", b"203.0.113.1", b"::ffff:203.0.113.2")}
+    assert len(keys) == 2
+
+
+def test_a_mixed_quiz_ends_on_a_sentence_only_in_the_demo(app, client):
     b = visit(app)
-    b.post("/api/study-sessions", json=entry)
-    assert b.get("/api/system/status").json()["model"] == "ok"
-    assert sentence_quiz(b).json()["status"] == "GRADED"
+    b.post("/api/study-sessions", json={**ENTRY, "terms": ["hablar - to speak", "casa - house", "comer - to eat"]})
+    b.patch("/api/settings", json={"quiz_items": 3})
+    for _ in range(8):
+        types = [i["item_type"] for i in b.post("/api/assessments", json={"focus": "MIXED"}).json()["items"]]
+        assert len(types) == 3 and types.count("WRITE") == 1 and types[-1] == "WRITE"
+    assert b.get("/api/health").json()["demo"] is True
+    assert client.get("/api/health").json()["demo"] is False
 
 
 def test_the_limit_holds_when_a_quiz_was_made_before_it_was_reached(app, monkeypatch):
-    b = visit(app)
-    b.post("/api/study-sessions", json={**ENTRY, "terms": ["hablar", "casa", "comer"]})
-    monkeypatch.setattr(demo, "AI_CALLS", 1)
+    b = learner(app)
+    monkeypatch.setattr(demo, "QUIZZES_PER_DEVICE", 1)
+    early = b.post("/api/assessments", json={"focus": "SENTENCES"}).json()
+    assert sentence_quiz(b).json()["status"] == "GRADED"
+    late = b.post(f"/api/assessments/{early['id']}/submit", json={
+        "answers": [{"item_id": i["id"], "text": "Yo hablo en mi casa."} for i in early["items"]]}).json()
+    assert late["status"] == "SUBMITTED" and "AI-graded" in late["grading_error"]
+    assert b.post(f"/api/assessments/{early['id']}/grade").json()["status"] == "SUBMITTED"
+    assert app.state.model.calls == 3
+
+
+def test_retrying_a_quiz_is_free_but_not_forever(app, monkeypatch):
+    b, calls = learner(app), []
+
+    def broken(*_, **__):
+        calls.append(1)
+        raise ModelUnavailable("Busy.")
+
+    monkeypatch.setattr(app.state.model, "chat_json", broken)
     quiz = sentence_quiz(b).json()
-    assert quiz["status"] == "SUBMITTED" and "AI-graded" in quiz["grading_error"]
-    assert b.post(f"/api/assessments/{quiz['id']}/grade").json()["status"] == "SUBMITTED"
-    assert app.state.model.calls == 1
+    for _ in range(10):
+        quiz = b.post(f"/api/assessments/{quiz['id']}/grade").json()
+    assert len(calls) == demo.CALLS_PER_QUIZ and "too many times" in quiz["grading_error"]
+    monkeypatch.undo()
+    with demo.closing(db.connect(app.state.visits.quizzes._path)) as conn:
+        assert [r[0] for r in conn.execute("SELECT used FROM graded_quizzes")] == [1, 1]
+
+
+# ---------- the bot check ----------
+
+
+def turnstile(reply):
+    return Turnstile("secret", transport=httpx.MockTransport(reply))
+
+
+def test_a_visit_needs_the_bot_check(app):
+    seen = []
+
+    def reply(request):
+        seen.append(json.loads(request.content))
+        ok = seen[-1]["response"] == "good"
+        return httpx.Response(200, json={"success": ok, "error-codes": [] if ok else ["invalid-input-response"]})
+
+    app.state.turnstile = turnstile(reply)
+    b = browser(app)
+    for body in (None, {}, {"turnstile_token": "bad"}):
+        assert b.post("/api/demo/start", json=body).status_code == 403
+    assert b.post("/api/demo/start", json={"turnstile_token": "x" * 3000}).status_code == 422
+    assert files(app) == [] and not b.cookies
+    assert b.post("/api/demo/start", json={"turnstile_token": "good"}).status_code == 204
+    assert b.post("/api/demo/start").status_code == 204  # carrying on needs no second check
+    assert seen == [{"secret": "secret", "response": "bad"}, {"secret": "secret", "response": "good"}]
+
+
+def _unreachable(request):
+    raise httpx.ConnectError("down", request=request)
+
+
+@pytest.mark.parametrize("reply", [
+    _unreachable,
+    lambda r: httpx.Response(502, text="<html>"),
+    lambda r: httpx.Response(200, json=[]),
+    lambda r: httpx.Response(200, json={"success": False, "error-codes": ["invalid-input-secret"]}),
+])
+def test_no_visit_starts_while_the_bot_check_is_down(app, reply):
+    app.state.turnstile = turnstile(reply)
+    assert browser(app).post("/api/demo/start", json={"turnstile_token": "t"}).status_code == 503
+    assert files(app) == []
+
+
+def test_the_bot_check_settings(demo_settings):
+    with pytest.raises(ValueError, match="TURNSTILE"):
+        create_app(replace(demo_settings, demo_turnstile_site_key="site"), model=FakeModel())
+    both = replace(demo_settings, demo_turnstile_site_key="site", demo_turnstile_secret="hidden")
+    assert "hidden" not in repr(both)
+    with TestClient(app := create_app(both, model=FakeModel())) as c:
+        assert app.state.turnstile
+        assert c.get("/api/demo").json() == {"turnstile_site_key": "site", "waitlist_url": ""}
+
+
+def test_the_waitlist_link_must_be_a_web_address(demo_settings):
+    with pytest.raises(ValueError, match="WAITLIST"):
+        create_app(replace(demo_settings, demo_waitlist_url="javascript:alert(1)"), model=FakeModel())
+
+
+# ---------- totals ----------
+
+
+def totals(settings):
+    with demo.closing(db.connect(settings.demo_counts_path)) as conn:
+        return [tuple(r) for r in conn.execute("SELECT * FROM demo_days ORDER BY day")]
+
+
+def test_visits_are_counted_when_they_end(app, demo_settings, monkeypatch):
+    monkeypatch.setattr(demo, "QUIZZES_PER_DEVICE", 2)
+    clock = app.state.visits._now
+    clock.time = datetime(2030, 5, 1, 23, tzinfo=timezone.utc)
+    visit(app)
+    b = learner(app)
+    sentence_quiz(b), sentence_quiz(b), sentence_quiz(b)
+    b.post("/api/assessments", json={"focus": "MIXED"})  # never finished
+    clock.time += timedelta(hours=demo.VISIT_HOURS)
+    app.state.visits.sweep()
+    app.state.visits.sweep()
+    assert totals(demo_settings) == [("2030-05-01", 2, 1, 2, 2, 1)]  # the day they started
+
+
+def test_sample_quizzes_are_not_counted(app, demo_settings):
+    with demo.closing(db.connect(demo_settings.db_path)) as conn, conn:
+        conn.execute("INSERT INTO assessments (user_id, language_code, status) SELECT id, 'es', 'GRADED' FROM users")
+    visit(app)
+    app.state.visits.clear()
+    assert [t[1:4] for t in totals(demo_settings)] == [(1, 0, 0)]
+
+
+def test_a_restart_counts_open_visits_and_survives_a_broken_one(demo_settings, monkeypatch, capsys):
+    with TestClient(app := create_app(demo_settings, model=FakeModel())):
+        visit(app)
+        (app.state.visits._dir / "broken.db").write_bytes(b"not a database")
+    assert [t[1] for t in totals(demo_settings)] == [1]
+    monkeypatch.setenv("LANGUAGEAI_DATA_DIR", str(demo_settings.data_dir))
+    monkeypatch.delenv("LANGUAGEAI_DEMO_SPENDING_PATH", raising=False)
+    assert manage.main(["demo-stats"]) == 0
+    header, row = capsys.readouterr().out.splitlines()
+    assert "finished a quiz" in header and row.split()[1:] == ["1", "0", "0", "0", "0"] and len(header) == len(row)
+    monkeypatch.setenv("LANGUAGEAI_DATA_DIR", str(demo_settings.data_dir / "nowhere"))
+    assert manage.main(["demo-stats"]) == 1
 
 
 # ---------- spending ----------
