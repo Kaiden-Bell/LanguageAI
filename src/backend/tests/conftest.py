@@ -33,13 +33,19 @@ TEST_VERBS = (
 
 
 @pytest.fixture(scope="session")
-def verb_data_path(tmp_path_factory):
+def verb_builder():
+    """build(path, infinitives), from the script that makes the real verb tables."""
     script = Path(__file__).resolve().parents[1] / "scripts" / "build_verb_data.py"
     spec = importlib.util.spec_from_file_location("build_verb_data", script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module.build
+
+
+@pytest.fixture(scope="session")
+def verb_data_path(tmp_path_factory, verb_builder):
     out = tmp_path_factory.mktemp("verbs") / "verbs.db"
-    module.build(out, TEST_VERBS.split(","))
+    verb_builder(out, TEST_VERBS.split(","))
     return out
 
 

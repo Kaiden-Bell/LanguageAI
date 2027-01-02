@@ -46,6 +46,11 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         settings.data_dir.mkdir(parents=True, exist_ok=True)
+        if settings.demo:
+            app.state.visits.build_template(app.state.verbs)
+            async with demo.running(app.state.visits, app.state.verbs):
+                yield
+            return
         with closing(db.connect(settings.db_path)) as conn:
             db.migrate(conn)
             bootstrap_password = bootstrap_owner(conn)
@@ -65,13 +70,6 @@ def create_app(
             bank.ingest_missing(conn, app.state.verbs)
             if app.state.sources.enabled:
                 reset_offline(conn)
-        if settings.demo:
-            # The workers only know one database. The demo grades inside the request and looks nothing up,
-            # which one pass over the template records.
-            app.state.enricher.run_pending()
-            async with demo.running(app.state.visits):
-                yield
-            return
         if bootstrap_password:
             announce_bootstrap(bootstrap_password)
         app.state.enricher.start()
@@ -111,7 +109,8 @@ def create_app(
     def health():
         try:
             with closing(db.connect(settings.db_path)) as conn:
-                return {"status": "ok", "version": __version__, "schema_version": db.schema_version(conn)}
+                return {"status": "ok", "version": __version__, "schema_version": db.schema_version(conn),
+                        "demo": settings.demo}
         except sqlite3.Error:
             return JSONResponse({"status": "error"}, status_code=503)
 

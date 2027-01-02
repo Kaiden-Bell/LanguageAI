@@ -46,6 +46,9 @@ class Settings:
     # The header in which the host's proxy puts the visitor's address, such as Fly-Client-IP. Only set it
     # behind a proxy that overwrites it: anyone else could write what they like there.
     demo_address_header: str = ""
+    # Cloudflare Turnstile, which keeps bots from starting visits. Without it anything can start one.
+    demo_turnstile_site_key: str = ""
+    demo_turnstile_secret: str = field(default="", repr=False)
     anthropic_api_key: str = field(default="", repr=False)
 
     @property
@@ -92,5 +95,7 @@ class Settings:
             demo_monthly_usd=float(os.environ.get("LANGUAGEAI_DEMO_MONTHLY_USD") or cls.demo_monthly_usd),
             demo_spending_path=Path(p) if (p := os.environ.get("LANGUAGEAI_DEMO_SPENDING_PATH")) else None,
             demo_address_header=os.environ.get("LANGUAGEAI_DEMO_ADDRESS_HEADER", ""),
+            demo_turnstile_site_key=os.environ.get("LANGUAGEAI_DEMO_TURNSTILE_SITE_KEY", ""),
+            demo_turnstile_secret=os.environ.get("LANGUAGEAI_DEMO_TURNSTILE_SECRET", ""),
             anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY", ""),
         )
